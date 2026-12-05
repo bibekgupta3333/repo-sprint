@@ -1,15 +1,33 @@
-usage: agent_cli.py [-h] [-s SPRINT_ID] [-o OUTPUT] [--config-only]
-                    repositories [repositories ...]
+usage: agent_cli.py [-h] [-s SPRINT_ID] [-f SPRINT_FILE]
+                    [--eval-mode {resilient,strict}]
+                    [--artifacts-dir ARTIFACTS_DIR] [-o OUTPUT]
+                    [--config-only]
+                    [repositories ...]
 
 Sprint Intelligence Analysis
 
 positional arguments:
-  repositories          GitHub repository URLs (e.g., owner/repo)
+  repositories          GitHub repository URLs (e.g., owner/repo); optional
+                        with --sprint-file, which defaults to the sprint's own
+                        'repo'
 
 options:
   -h, --help            show this help message and exit
   -s SPRINT_ID, --sprint-id SPRINT_ID
-                        Sprint or milestone identifier
+                        Sprint or milestone identifier (with --sprint-file:
+                        which sprint to analyse)
+  -f SPRINT_FILE, --sprint-file SPRINT_FILE
+                        Sprint JSON file (e.g.
+                        data/<owner>_<repo>_sprints.json) to analyse; without
+                        it data is fetched from GitHub, which needs
+                        GITHUB_TOKEN
+  --eval-mode {resilient,strict}
+                        resilient: rule-based fallbacks when the LLM fails;
+                        strict: report errors
+  --artifacts-dir ARTIFACTS_DIR
+                        Directory for run metrics (default:
+                        $REPO_SPRINT_ARTIFACTS_DIR or ./artifacts at the
+                        project root)
   -o OUTPUT, --output OUTPUT
                         Output file for results (JSON)
   --config-only         Show configuration and exit

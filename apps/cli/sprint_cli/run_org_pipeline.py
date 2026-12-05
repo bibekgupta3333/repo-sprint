@@ -9,6 +9,10 @@ Workflow:
 
 Example:
     python -m sprint_cli.run_org_pipeline https://github.com/Mintplex-Labs --repos anything-llm vector-admin docs
+
+    # Preview the commands, writing everything to a scratch dir and skipping the GitHub API:
+    python -m sprint_cli.run_org_pipeline Mintplex-Labs anything-llm --offline \
+        --data-dir /tmp/rs/data --db-path /tmp/rs/chroma_db --dry-run
 """
 
 from __future__ import annotations
@@ -99,6 +103,26 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run",
         action="store_true",
         help="Print commands without executing them.",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Pass --offline to ingest_local (no GitHub API; PRs/issues from commit trailers).",
+    )
+    parser.add_argument(
+        "--data-dir",
+        default=None,
+        help="Directory for ingest/synthetic outputs and Chroma input (default: <project>/data).",
+    )
+    parser.add_argument(
+        "--db-path",
+        default=None,
+        help="ChromaDB persistence directory (default: <project>/chroma_db).",
+    )
+    parser.add_argument(
+        "--repos-dir",
+        default=None,
+        help="Where repositories are cloned, as <repos-dir>/<org>/<repo> (default: <project>/repos).",
     )
     return parser
 
@@ -264,7 +288,11 @@ class OrgPipeline:
     """Runs the four pipeline stages as child ``python -m`` processes.
 
     ``runner`` (``subprocess.run`` by default) is injectable for tests; with
-    ``dry_run`` the commands are only printed.
+    ``dry_run`` the commands are only printed and nothing is written.
+
+    ``data_dir`` / ``db_path`` / ``repos_dir`` redirect every output; when left
+    unset the child commands use their own defaults (``<project>/data``,
+    ``<project>/chroma_db``, ``<root>/repos``).
     """
 
     def __init__(
@@ -274,11 +302,19 @@ class OrgPipeline:
         *,
         dry_run: bool,
         runner=subprocess.run,
+        offline: bool = False,
+        data_dir: str | None = None,
+        db_path: str | None = None,
+        repos_dir: str | None = None,
     ) -> None:
         self.root_dir = root_dir
         self.python_cmd = python_cmd
         self.dry_run = dry_run
         self._runner = runner
+        self.offline = offline
+        self.data_dir = data_dir
+        self.db_path = db_path
+        self.repos_dir = Path(repos_dir) if repos_dir else root_dir / "repos"
 
     def run_command(self, cmd: list[str], env: dict[str, str] | None = None) -> None:
         printable = " ".join(shlex.quote(part) for part in cmd)
@@ -294,8 +330,9 @@ class OrgPipeline:
             raise subprocess.CalledProcessError(completed.returncode, cmd)
 
     def clone_or_update_repo(self, org: str, repo: str) -> Path:
-        target = self.root_dir / "repos" / org / repo
-        target.parent.mkdir(parents=True, exist_ok=True)
+        target = self.repos_dir / org / repo
+        if not self.dry_run:
+            target.parent.mkdir(parents=True, exist_ok=True)
         clone_url = f"https://github.com/{org}/{repo}.git"
 
         if (target / ".git").exists():
@@ -308,6 +345,9 @@ class OrgPipeline:
         return target
 
     def run_local_hybrid_ingest(self, org: str, repo: str, repo_path: Path) -> None:
+        extra = ["--offline"] if self.offline else []
+        if self.data_dir:
+            extra += ["--output", self.data_dir]
         self.run_command(
             [
                 self.python_cmd,
@@ -325,6 +365,7 @@ class OrgPipeline:
                 "0",
                 "--pr-diff-limit",
                 "0",
+                *extra,
             ]
         )
 
@@ -334,16 +375,23 @@ class OrgPipeline:
             return
 
         module = [self.python_cmd, "-m", "sprint_common.data.synthetic_generator"]
+        data_args = ["--data-dir", self.data_dir] if self.data_dir else []
         if step == "calibrate":
-            self.run_command([*module, "--calibrate", "all"])
+            self.run_command([*module, "--calibrate", "all", *data_args])
             return
 
-        self.run_command([*module, "--count", str(count), "--personas", personas])
+        if self.data_dir:
+            data_args += ["--output", str(Path(self.data_dir) / "synthetic_sprints.json")]
+        self.run_command([*module, "--count", str(count), "--personas", personas, *data_args])
 
     def run_chroma_ingest(self, org: str, repo: str, *, query_test: bool) -> None:
         cmd = [self.python_cmd, "-m", "sprint_common.vectorstore", "--org", org, "--repo", repo]
         if query_test:
             cmd.append("--query-test")
+        if self.data_dir:
+            cmd += ["--data-dir", self.data_dir]
+        if self.db_path:
+            cmd += ["--db-path", self.db_path]
         self.run_command(cmd)
 
     def run(self, org: str, repos: list[str], args: argparse.Namespace) -> None:
@@ -382,7 +430,15 @@ class OrgPipelineCommand:
         print(f"Query test: {not args.no_query_test}")
         print(f"Dry run: {args.dry_run}")
 
-        OrgPipeline(PROJECT_ROOT, args.python, dry_run=args.dry_run).run(org, selected_repos, args)
+        OrgPipeline(
+            PROJECT_ROOT,
+            args.python,
+            dry_run=args.dry_run,
+            offline=args.offline,
+            data_dir=args.data_dir,
+            db_path=args.db_path,
+            repos_dir=args.repos_dir,
+        ).run(org, selected_repos, args)
 
         print("\n" + "=" * 72)
         print("ORG PIPELINE COMPLETE")

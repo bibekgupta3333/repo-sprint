@@ -14,6 +14,7 @@ from sprint_agents.llm_config import (
     OllamaConfig,
     get_ollama_client,
     get_ollama_config,
+    strip_think_blocks,
 )
 
 _REAL_CLIENT = httpx.Client
@@ -62,7 +63,16 @@ def test_generate_posts_chat_payload_and_returns_content(mock_http):
             {"role": "user", "content": "prompt text"},
         ],
         "stream": False,
-        "options": {"temperature": 0.1, "top_p": 0.9, "top_k": 40, "num_ctx": 4096, "num_gpu": 0},
+        "options": {
+            "temperature": 0.1,
+            "top_p": 0.9,
+            "top_k": 40,
+            "num_ctx": 4096,
+            "num_gpu": 0,
+            "num_predict": 1024,
+        },
+        "format": "json",
+        "think": False,
     }
 
 
@@ -126,7 +136,13 @@ def test_get_ollama_config_reads_environment(monkeypatch):
 
 
 def test_get_ollama_config_defaults(monkeypatch):
-    for name in ["OLLAMA_BASE_URL", "OLLAMA_MODEL", "OLLAMA_TEMPERATURE", "OLLAMA_MAX_TOKENS"]:
+    for name in [
+        "OLLAMA_BASE_URL",
+        "OLLAMA_MODEL",
+        "OLLAMA_TEMPERATURE",
+        "OLLAMA_MAX_TOKENS",
+        "OLLAMA_SEED",
+    ]:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("OLLAMA_NUM_CTX", raising=False)
     assert get_ollama_config() == OllamaConfig()
@@ -172,3 +188,63 @@ def test_injected_http_client_is_used():
     assert client.client is http
     assert client.generate("p") == "ok"
     assert seen == ["/api/tags", "/api/chat"]
+
+
+def test_get_ollama_config_seed_and_empty_values(monkeypatch):
+    monkeypatch.setenv("OLLAMA_MODEL", "")
+    monkeypatch.setenv("OLLAMA_TEMPERATURE", "")
+    monkeypatch.setenv("OLLAMA_SEED", "7")
+    config = get_ollama_config()
+    assert (config.model_name, config.temperature, config.seed) == ("qwen3:0.6b", 0.7, 7)
+    monkeypatch.delenv("OLLAMA_SEED")
+    assert get_ollama_config().seed is None
+    monkeypatch.setenv("OLLAMA_TEMPERATURE", "warm")
+    with pytest.raises(ValueError, match="OLLAMA_TEMPERATURE='warm' is not a valid float"):
+        get_ollama_config()
+
+
+def test_seed_is_sent_and_format_think_can_be_disabled(mock_http):
+    requests, routes = mock_http
+    routes["/api/tags"] = {"models": [{"name": "qwen3:0.6b"}]}
+    routes["/api/chat"] = {"message": {"content": "{}"}}
+    client = OllamaClient(
+        OllamaConfig(base_url="http://ollama.test", seed=3, json_format=False, think=None)
+    )
+    client.generate("p")
+    body = json.loads(requests[-1].content)
+    assert body["options"]["seed"] == 3
+    assert "format" not in body and "think" not in body
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ('<think>{"a": 1} hmm</think>\n{"b": 2}', '{"b": 2}'),
+        ("<THINK>still thinking {", ""),
+        ('{"plain": true}', '{"plain": true}'),
+        ("", ""),
+    ],
+)
+def test_strip_think_blocks(raw, expected):
+    assert strip_think_blocks(raw) == expected
+
+
+def test_generate_strips_think_blocks(mock_http):
+    _, routes = mock_http
+    routes["/api/tags"] = {"models": [{"name": "qwen3:0.6b"}]}
+    routes["/api/chat"] = {"message": {"content": '<think>{"x": 0}</think>{"ok": 1}'}}
+    client = OllamaClient(OllamaConfig(base_url="http://ollama.test"))
+    assert client.generate("p") == '{"ok": 1}'
+
+
+def test_missing_model_error_lists_installed_models_and_pull_hint(mock_http):
+    _, routes = mock_http
+    routes["/api/tags"] = {"models": [{"name": "gemma3:1b"}]}
+    routes["/api/chat"] = lambda request: httpx.Response(
+        404, json={"error": "model 'qwen3:0.6b' not found"}
+    )
+    client = OllamaClient(OllamaConfig(base_url="http://ollama.test"))
+    assert client._ollama_available is True
+    assert client.available_models == ["gemma3:1b"]
+    with pytest.raises(RuntimeError, match=r"installed: gemma3:1b.*ollama pull qwen3:0.6b"):
+        client.generate("p")

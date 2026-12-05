@@ -16,7 +16,7 @@
   "state": {
     "analysis_source": "llm",
     "cache_hits": 0,
-    "cache_misses": 1,
+    "cache_misses": 0,
     "comments": [],
     "commits": [
       {
@@ -55,7 +55,7 @@
     "execution_logs": [
       "[router] Initialized orchestration at <TS>",
       "[router] Processing 1 repositories",
-      "[data_collector] Collected 3 issues, 1 PRs, 1 commits",
+      "[data_collector] Using supplied sprint data: 3 issues, 1 PRs, 1 commits",
       "[dependency_graph] Analyzed 1 repos, found 0 dependencies",
       "[feature_engineer] Extracted 25 features",
       "[synthetic_data_generator] Generated 3 synthetic sprints, validated 0/0 metrics (realism: 0.0%)",

@@ -19,7 +19,8 @@ Options:
   --skip-local-prs    Skip extraction of PRs/CLs from commit trailers
   --skip-local-issues Skip extraction of issue refs from commit trailers
   --quiet             Suppress progress output
-  --output DIR        Output directory (default: data)
+  --output DIR        Output directory (default: <project>/data); raw/ and
+                      processed/ subfolders are created inside it
   --issues-limit N    Max issues to fetch from API (default: 50, 0 = no limit)
   --prs-limit N       Max PRs to fetch from API (default: 50, 0 = no limit)
   --commits-limit N   Max commits to extract locally (default: all)

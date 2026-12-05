@@ -140,3 +140,43 @@ def test_split_patches():
 def test_run_git_error(local_repo):
     with pytest.raises(subprocess.CalledProcessError):
         local_git._run_git(str(local_repo), ["no-such-command"])
+
+
+def test_issue_urls_use_real_owner_repo(lg, local_repo, git_env):
+    """Issue stubs link to the ingested repo, never a hard-coded golang/go."""
+    commits = lg.get_commits()
+    urls = {i["url"] for i in lg.get_issues_from_commits(commits, owner="acme", repo="widget")}
+    assert urls and all(u.startswith("https://github.com/acme/widget/issues/") for u in urls)
+    assert all(i["url"] == "" for i in lg.get_issues_from_commits(commits))
+    subprocess.run(
+        ["git", "-C", str(local_repo), "remote", "add", "origin", "git@github.com:org/proj.git"],
+        check=True,
+        env=git_env,
+    )
+    urls = {i["url"] for i in lg.get_issues_from_commits(commits)}
+    assert all(u.startswith("https://github.com/org/proj/issues/") for u in urls)
+
+
+def test_github_merge_and_squash_commits_become_prs(lg):
+    """Offline ingestion of a GitHub-hosted repo recovers merged PRs from subjects."""
+    commits = [
+        {
+            "sha": "m1",
+            "message": "Merge pull request #12 from acme/feature",
+            "body": "Add the feature\n\nFixes #3",
+            "created_at": "2026-01-02T00:00:00Z",
+            "author": {"login": "alice", "url": ""},
+            "diff": {"total_additions": 4, "total_deletions": 1, "file_diffs": [{"filename": "a"}]},
+        },
+        {"sha": "s1", "message": "fix: typo (#7)", "body": "", "created_at": "t"},
+        {"sha": "s2", "message": "fix: typo again (#7)", "body": "", "created_at": "t"},
+        {"sha": "n1", "message": "plain commit #5 in the middle", "body": "", "created_at": "t"},
+    ]
+    prs = lg.get_prs_from_commits(commits, owner="acme", repo="widget")
+    assert [(p["number"], p["title"], p["url"]) for p in prs] == [
+        (12, "Add the feature", "https://github.com/acme/widget/pull/12"),
+        (7, "fix: typo (#7)", "https://github.com/acme/widget/pull/7"),
+    ]
+    assert prs[0]["state"] == "merged" and prs[0]["merged_at"] == "2026-01-02T00:00:00Z"
+    assert (prs[0]["additions"], prs[0]["deletions"], prs[0]["related_issues"]) == (4, 1, [3])
+    assert lg.get_prs_from_commits(commits[1:2])[0]["url"] == ""  # no owner/repo, no origin

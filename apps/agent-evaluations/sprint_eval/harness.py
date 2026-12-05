@@ -1,7 +1,13 @@
-"""Objective-level research harness for sprint intelligence."""
+"""Objective-level research harness for sprint intelligence.
+
+Run it against a local Ollama, keeping every artifact under one directory::
+
+    python -m sprint_eval.harness --out /tmp/research
+"""
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import os
@@ -15,10 +21,14 @@ from sprint_agents.dependency_graph_agent import DependencyGraphAgent
 from sprint_agents.llm_config import get_ollama_client
 from sprint_agents.lora_training_orchestrator_agent import LoRATrainingOrchestratorAgent
 from sprint_agents.orchestrator import MasterOrchestrator
-from sprint_agents.state import GitHubIssue, OrchestratorState
+from sprint_agents.state import GitHubIssue, OrchestratorState, RAGContext
 from sprint_agents.synthetic_data_generator_agent import SyntheticDataGeneratorAgent
 from sprint_agents.tools import ToolRegistry
 from sprint_common.paths import PROJECT_ROOT
+from sprint_eval.run_metrics import redirect_run_metrics
+
+DEFAULT_OUTPUT = "artifacts/research/research_harness.json"
+DEFAULT_CLAIM_OUTPUT = "artifacts/research/research_claim_report.json"
 
 
 @dataclass
@@ -161,6 +171,8 @@ class ResearchHarness:
     Collaborators are injectable: ``tool_registry`` (built from
     ``client_factory()`` when omitted), ``client_factory`` (Ollama client
     factory) and ``orchestrator_factory`` (strict pipeline benchmark).
+    ``runs_dir`` receives the strict benchmark's run-metrics JSON; it
+    defaults to a ``runs/`` folder next to the harness output file.
     """
 
     def __init__(
@@ -169,11 +181,13 @@ class ResearchHarness:
         client_factory=get_ollama_client,
         orchestrator_factory=MasterOrchestrator,
         repo_search_root: Path | None = None,
+        runs_dir: Path | None = None,
     ) -> None:
         self._client_factory = client_factory
         self.tool_registry = tool_registry or ToolRegistry(client_factory())
         self._orchestrator_factory = orchestrator_factory
         self._repo_search_root = repo_search_root
+        self.runs_dir = Path(runs_dir) if runs_dir else None
 
     # -- objectives -------------------------------------------------------- #
 
@@ -242,10 +256,15 @@ class ResearchHarness:
         stub_registry = _StubToolRegistry(self.tool_registry)
         agent = RiskAssessorAgent(stub_registry, self._client_factory())
 
+        # A stubbed retrieval hit: without RAG evidence the assessor abstains
+        # (no-evidence gate) and never reaches the stubbed LLM tool.
         state = OrchestratorState(
             repositories=["org/repo-a"],
             eval_mode="strict",
             features={"temporal": {"issue_resolution_rate": 0.2, "pr_merge_rate": 0.3}},
+            rag_context=RAGContext(
+                similar_sprints=[{"sprint_id": "stub_sprint", "similarity": 0.95}]
+            ),
         )
         state = agent.execute(state)
 
@@ -419,7 +438,9 @@ class ResearchHarness:
     def run(self, output_path: str, claim_output_path: str) -> dict[str, Any]:
         """Run objectives + benchmark, write both JSON artifacts and return the payload."""
         results = self.run_objectives()
-        strict_pipeline = self.run_strict_pipeline_benchmark()
+        runs_dir = self.runs_dir or Path(output_path).parent / "runs"
+        with redirect_run_metrics(runs_dir):
+            strict_pipeline = self.run_strict_pipeline_benchmark()
         payload, claim_report = build_harness_payload(results, strict_pipeline)
 
         out_file = _write_json(Path(output_path), payload)
@@ -560,8 +581,47 @@ def build_harness_payload(
 
 
 def run_research_harness(
-    output_path: str = "artifacts/research/research_harness.json",
-    claim_output_path: str = "artifacts/research/research_claim_report.json",
+    output_path: str = DEFAULT_OUTPUT,
+    claim_output_path: str = DEFAULT_CLAIM_OUTPUT,
+    runs_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Run objective-level harness and persist JSON artifacts."""
-    return ResearchHarness().run(output_path, claim_output_path)
+    """Run objective-level harness and persist JSON artifacts.
+
+    Run metrics of the strict pipeline pass go to ``runs_dir`` (default:
+    ``<dir of output_path>/runs``), never the shared ``artifacts/runs``.
+    """
+    return ResearchHarness(runs_dir=Path(runs_dir) if runs_dir else None).run(
+        output_path, claim_output_path
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Run the objective-level research harness.")
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Directory for research_harness.json, research_claim_report.json and runs/ "
+        f"(default: {Path(DEFAULT_OUTPUT).parent})",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Entry point for ``python -m sprint_eval.harness``."""
+    args = build_parser().parse_args(argv)
+    out = args.out or Path(DEFAULT_OUTPUT).parent
+    result = run_research_harness(
+        str(out / Path(DEFAULT_OUTPUT).name), str(out / Path(DEFAULT_CLAIM_OUTPUT).name)
+    )
+    print(
+        f"Status: {result['status']}  passed {result['passed_objectives']}/{result['total_objectives']}"
+    )
+    print(f"Strict pipeline: {json.dumps(result['strict_pipeline_benchmark'])}")
+    print(f"Claim ready: {result['claim_ready']}")
+    print(f"Artifacts: {result['artifact_path']}  {result['claim_artifact_path']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

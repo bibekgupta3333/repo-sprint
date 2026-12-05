@@ -21,6 +21,8 @@ Usage:
 
 CLI:
     python -m sprint_common.vectorstore [--org ORG --repo REPO] [--query-test] [--purge]
+        [--data-dir DIR] [--db-path DIR]
+    python -m sprint_common.vectorstore --db-path DIR --query "TEXT" [--org ORG --repo REPO] [-k N]
 """
 
 from __future__ import annotations
@@ -867,6 +869,32 @@ class SprintChromaDB:
             for doc_id, distance, metadata, content in _query_rows(results)
         ]
 
+    def search(
+        self,
+        text: str,
+        owner: str | None = None,
+        repo: str | None = None,
+        k: int = 5,
+    ) -> list[dict]:
+        """Free-text similarity search over every document type (optionally repo-scoped)."""
+        where = {"repo_full": f"{owner}/{repo}"} if owner and repo else None
+        try:
+            results = self.collection.query(query_texts=[text], n_results=k, where=where)
+        except Exception as e:
+            logger.warning(f"Search failed: {e}")
+            return []
+        if not (results and results.get("ids") and results["ids"][0]):
+            return []
+        return [
+            {
+                "id": doc_id,
+                "similarity": round(_similarity(distance), 4),
+                "content": content,
+                "metadata": metadata,
+            }
+            for doc_id, distance, metadata, content in _query_rows(results)
+        ]
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
@@ -924,15 +952,58 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="⚠️  DESTRUCTIVE: Delete ALL documents from ChromaDB collection",
     )
+    parser.add_argument(
+        "--data-dir",
+        default=None,
+        help="Directory holding *_sprints*.json files to ingest (default: <project>/data)",
+    )
+    parser.add_argument(
+        "--db-path",
+        default=None,
+        help="ChromaDB persistence directory (default: <project>/chroma_db)",
+    )
+    parser.add_argument(
+        "--query",
+        default=None,
+        metavar="TEXT",
+        help="Run a free-text similarity query and print the top matches (no ingestion)",
+    )
+    parser.add_argument(
+        "-k", type=int, default=5, help="Number of results for --query (default: 5)"
+    )
+    parser.add_argument(
+        "--verbose", action="store_true", help="Debug-level logging (per-batch upserts)"
+    )
     return parser
 
 
-def _run_purge(db_factory=SprintChromaDB) -> int:
+def _run_query(args: argparse.Namespace, db_factory=SprintChromaDB) -> int:
+    db = db_factory(args.db_path)
+    stats = db.get_collection_stats()
+    print(f"Collection '{stats['collection']}': {stats['total_documents']} documents")
+    scope = f"{args.org}/{args.repo}" if args.org and args.repo else "all repositories"
+    print(f'Query: "{args.query}" ({scope}, k={args.k})\n')
+    hits = db.search(args.query, owner=args.org, repo=args.repo, k=args.k)
+    if not hits:
+        print("No matches.")
+        return 1
+    for rank, hit in enumerate(hits, 1):
+        meta = hit["metadata"] or {}
+        first_line = (hit["content"] or "").strip().splitlines()[0][:100] if hit["content"] else ""
+        print(
+            f"{rank}. [{meta.get('type', '?')}] {meta.get('repo_full', '?')} "
+            f"{meta.get('sprint_id', '')}  similarity={hit['similarity']:.3f}"
+        )
+        print(f"   {first_line}")
+    return 0
+
+
+def _run_purge(db_factory=SprintChromaDB, db_path: str | None = None) -> int:
     print("\n" + "=" * 70)
     print("⚠️  CHROMADB PURGE - DESTRUCTIVE OPERATION")
     print("=" * 70 + "\n")
 
-    db = db_factory()
+    db = db_factory(db_path)
     stats_before = db.get_collection_stats()
     print(f"⚠️  About to delete ALL {stats_before['total_documents']} documents")
     print(f"   From collection: {stats_before['collection']}\n")
@@ -972,7 +1043,8 @@ def _run_ingest(args: argparse.Namespace, db_factory=SprintChromaDB) -> int:
     print("🚀 SPRINT INTELLIGENCE RAG INGESTION PIPELINE")
     print("=" * 70 + "\n")
 
-    db = db_factory()
+    db = db_factory(args.db_path)
+    data_dir = Path(args.data_dir) if args.data_dir else DATA_DIR
     stats_before = db.get_collection_stats()
     print("📊 Database status BEFORE ingestion:")
     print(f"   Collection: {stats_before['collection']}")
@@ -980,7 +1052,7 @@ def _run_ingest(args: argparse.Namespace, db_factory=SprintChromaDB) -> int:
 
     if args.org and args.repo:
         org_repo = f"{args.org}_{args.repo}"
-        file_path = DATA_DIR / f"{org_repo}_sprints.json"
+        file_path = data_dir / f"{org_repo}_sprints.json"
         if not file_path.exists():
             print(f"❌ Error: File not found: {file_path}")
             print(f"   Expected file: {org_repo}_sprints.json")
@@ -993,7 +1065,7 @@ def _run_ingest(args: argparse.Namespace, db_factory=SprintChromaDB) -> int:
         db.ingest_sprint_file(file_path)
     else:
         print("🎯 Ingestion mode: ALL REPOSITORIES\n")
-        db.ingest_all_data()
+        db.ingest_all_data(data_dir)
 
     stats_after = db.get_collection_stats()
     print("\n📊 Database status AFTER ingestion:")
@@ -1013,9 +1085,14 @@ def _run_ingest(args: argparse.Namespace, db_factory=SprintChromaDB) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    logging.basicConfig(level=logging.DEBUG, format="%(levelname)-8s | %(message)s")
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(levelname)-8s | %(message)s",
+    )
     if args.purge:
-        return _run_purge()
+        return _run_purge(db_path=args.db_path)
+    if args.query:
+        return _run_query(args)
     return _run_ingest(args)
 
 

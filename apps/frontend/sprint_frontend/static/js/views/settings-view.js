@@ -40,12 +40,10 @@ class SettingsView extends AppComponent {
         this.populateModelSelector();
       } else {
         console.warn('Failed to load models:', data.error);
-        logger.warn('Failed to load models:', data.error);
         showToast('Could not load available models', 'warning');
       }
     } catch (error) {
-      console.error('Error fetching models:', error);
-      logger.error('Error fetching models:', error);
+      console.warn('Error fetching models:', error);
       showToast('Failed to fetch available models', 'warning');
     }
   }
@@ -92,11 +90,14 @@ class SettingsView extends AppComponent {
 
     console.log('Model selector populated with', selector.options.length - 1, 'options');
 
-    // Add change event listener
-    selector.addEventListener('change', (e) => {
-      this.state.models.selected = e.target.value || this.state.models.current;
-      console.log('Model selected changed to:', this.state.models.selected);
-    });
+    // Bind the change listener once; this method runs on every model refresh.
+    if (!selector.dataset.changeBound) {
+      selector.addEventListener('change', (e) => {
+        this.state.models.selected = e.target.value || this.state.models.current;
+        console.log('Model selected changed to:', this.state.models.selected);
+      });
+      selector.dataset.changeBound = 'true';
+    }
   }
 
   toggleAutoRefresh(checked) {

@@ -48,7 +48,7 @@
      }
     }
    ],
-   "end_date": "2024-01-14T10:00:00+00:00",
+   "end_date": "2024-01-14T23:59:59+00:00",
    "issues": [
     {
      "content": "Issue #1: Crash on start\n\nState: open\nLabels: bug\n\nStack trace here",
@@ -141,9 +141,9 @@
    ],
    "repo": "acme/widgets",
    "sprint_id": "sprint_000",
-   "start_date": "2024-01-01T10:00:00+00:00",
+   "start_date": "2024-01-01T00:00:00+00:00",
    "summary": {
-    "content": "Sprint: sprint_000\nRepository: acme/widgets\nPeriod: 2024-01-01T10:00:00+00:00 to 2024-01-14T10:00:00+00:00\nIssues: 3 (closed: 1)\nPRs: 3 (merged: 1)\nCommits: 2\nCode Changes: +100 -20 across 3 files",
+    "content": "Sprint: sprint_000\nRepository: acme/widgets\nPeriod: 2024-01-01T00:00:00+00:00 to 2024-01-14T23:59:59+00:00\nIssues: 3 (closed: 1)\nPRs: 3 (merged: 1)\nCommits: 2\nCode Changes: +100 -20 across 3 files",
     "id": "sprint_000_summary",
     "metadata": {
      "abandoned_prs": 2,
@@ -153,7 +153,7 @@
      "code_changes": 935,
      "code_concentration": 0.9946524064171123,
      "commit_frequency": 0.15384615384615385,
-     "date": "2024-01-01T10:00:00+00:00",
+     "date": "2024-01-01T00:00:00+00:00",
      "days_span": 13,
      "files_changed": 3,
      "is_at_risk": true,
@@ -185,7 +185,7 @@
   },
   "flat": [
    {
-    "content": "Sprint: sprint_000\nRepository: acme/widgets\nPeriod: 2024-01-01T10:00:00+00:00 to 2024-01-14T10:00:00+00:00\nIssues: 3 (closed: 1)\nPRs: 3 (merged: 1)\nCommits: 2\nCode Changes: +100 -20 across 3 files",
+    "content": "Sprint: sprint_000\nRepository: acme/widgets\nPeriod: 2024-01-01T00:00:00+00:00 to 2024-01-14T23:59:59+00:00\nIssues: 3 (closed: 1)\nPRs: 3 (merged: 1)\nCommits: 2\nCode Changes: +100 -20 across 3 files",
     "id": "sprint_000_summary",
     "metadata": {
      "abandoned_prs": 2,
@@ -195,7 +195,7 @@
      "code_changes": 935,
      "code_concentration": 0.9946524064171123,
      "commit_frequency": 0.15384615384615385,
-     "date": "2024-01-01T10:00:00+00:00",
+     "date": "2024-01-01T00:00:00+00:00",
      "days_span": 13,
      "files_changed": 3,
      "is_at_risk": true,
@@ -378,7 +378,7 @@
      }
     }
    ],
-   "end_date": "2024-02-02T12:00:00+00:00",
+   "end_date": "2024-01-28T23:59:59+00:00",
    "issues": [
     {
      "content": "Issue #4: Feature request\n\nState: open\nLabels: feature\n\nAdd dark mode",
@@ -414,9 +414,9 @@
    ],
    "repo": "acme/widgets",
    "sprint_id": "sprint_001",
-   "start_date": "2024-01-20T12:00:00+00:00",
+   "start_date": "2024-01-15T00:00:00+00:00",
    "summary": {
-    "content": "Sprint: sprint_001\nRepository: acme/widgets\nPeriod: 2024-01-20T12:00:00+00:00 to 2024-02-02T12:00:00+00:00\nIssues: 1 (closed: 0)\nPRs: 1 (merged: 1)\nCommits: 1\nCode Changes: +40 -5 across 2 files",
+    "content": "Sprint: sprint_001\nRepository: acme/widgets\nPeriod: 2024-01-15T00:00:00+00:00 to 2024-01-28T23:59:59+00:00\nIssues: 1 (closed: 0)\nPRs: 1 (merged: 1)\nCommits: 1\nCode Changes: +40 -5 across 2 files",
     "id": "sprint_001_summary",
     "metadata": {
      "abandoned_prs": 0,
@@ -426,7 +426,7 @@
      "code_changes": 60,
      "code_concentration": 1.0,
      "commit_frequency": 0.07692307692307693,
-     "date": "2024-01-20T12:00:00+00:00",
+     "date": "2024-01-15T00:00:00+00:00",
      "days_span": 13,
      "files_changed": 2,
      "is_at_risk": false,
@@ -458,7 +458,7 @@
   },
   "flat": [
    {
-    "content": "Sprint: sprint_001\nRepository: acme/widgets\nPeriod: 2024-01-20T12:00:00+00:00 to 2024-02-02T12:00:00+00:00\nIssues: 1 (closed: 0)\nPRs: 1 (merged: 1)\nCommits: 1\nCode Changes: +40 -5 across 2 files",
+    "content": "Sprint: sprint_001\nRepository: acme/widgets\nPeriod: 2024-01-15T00:00:00+00:00 to 2024-01-28T23:59:59+00:00\nIssues: 1 (closed: 0)\nPRs: 1 (merged: 1)\nCommits: 1\nCode Changes: +40 -5 across 2 files",
     "id": "sprint_001_summary",
     "metadata": {
      "abandoned_prs": 0,
@@ -468,7 +468,7 @@
      "code_changes": 60,
      "code_concentration": 1.0,
      "commit_frequency": 0.07692307692307693,
-     "date": "2024-01-20T12:00:00+00:00",
+     "date": "2024-01-15T00:00:00+00:00",
      "days_span": 13,
      "files_changed": 2,
      "is_at_risk": false,

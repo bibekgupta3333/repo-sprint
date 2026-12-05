@@ -117,6 +117,8 @@ class OrgPipelineJobRegistry:
         self.runner = runner
         self.max_jobs = max_jobs
         self.jobs: dict[str, dict[str, Any]] = {}
+        # Strong references so running jobs are not garbage-collected mid-flight.
+        self._tasks: set[asyncio.Task[None]] = set()
 
     def start(self, cmd: list[str], context: dict[str, Any]) -> dict[str, Any]:
         """Register a queued job, schedule it on the running loop and return its payload."""
@@ -140,7 +142,9 @@ class OrgPipelineJobRegistry:
 
         self.jobs[job_id] = job_payload
         self._prune()
-        asyncio.create_task(self._run_job(job_id, cmd, context))
+        task = asyncio.create_task(self._run_job(job_id, cmd, context))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
         return job_payload
 
     def status(self, job_id: str) -> dict[str, Any] | None:

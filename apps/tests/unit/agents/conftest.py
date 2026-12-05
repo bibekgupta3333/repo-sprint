@@ -179,8 +179,12 @@ def _fake_module(name: str, **attrs: Any) -> types.ModuleType:
 
 @pytest.fixture
 def isolated_pipeline(monkeypatch, tmp_path):
-    """Run inside tmp_path with every sprint_common / chromadb dependency faked."""
+    """Run inside tmp_path with every sprint_common / chromadb dependency faked.
+
+    Artifacts (run metrics) go to ``tmp_path/artifacts`` via REPO_SPRINT_ARTIFACTS_DIR.
+    """
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("REPO_SPRINT_ARTIFACTS_DIR", str(tmp_path / "artifacts"))
     monkeypatch.setitem(sys.modules, "chromadb", None)  # forces ImportError
     fakes = {
         "sprint_common.vectorstore": _fake_module(

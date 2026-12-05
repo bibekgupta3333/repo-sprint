@@ -14,7 +14,10 @@ from sprint_eval.harness import ObjectiveResult
 
 def test_run_research_harness_signature_is_stable() -> None:
     sig = inspect.signature(harness.run_research_harness)
-    assert list(sig.parameters) == ["output_path", "claim_output_path"]
+    # runs_dir added deliberately (keeps run metrics out of the shared artifacts/runs);
+    # the CLI's positional (output, claim_output) call still works.
+    assert list(sig.parameters) == ["output_path", "claim_output_path", "runs_dir"]
+    assert sig.parameters["runs_dir"].default is None
     assert sig.parameters["output_path"].default == "artifacts/research/research_harness.json"
     assert (
         sig.parameters["claim_output_path"].default
@@ -109,7 +112,7 @@ class _CannedHarness(harness.ResearchHarness):
 
 
 def test_run_research_harness_writes_artifacts(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(harness, "ResearchHarness", lambda: _CannedHarness(_results()))
+    monkeypatch.setattr(harness, "ResearchHarness", lambda **kw: _CannedHarness(_results()))
     out = tmp_path / "a" / "h.json"
     claim = tmp_path / "b" / "c.json"
     payload = harness.run_research_harness(str(out), str(claim))
@@ -182,3 +185,65 @@ def test_discover_local_repo_candidates(tmp_path: Path) -> None:
     assert len(found) == 2
     assert all(f.startswith("repos/org/") for f in found)
     assert harness._discover_local_repo_candidates(base=tmp_path / "missing") == []
+
+
+def test_run_writes_strict_run_metrics_next_to_output(tmp_path: Path) -> None:
+    import sprint_agents.orchestrator as orchestrator_module
+
+    class _Result:
+        eval_mode = "strict"
+        analysis_source = "llm"
+        risk_source = "llm"
+        recommendation_source = "llm"
+        errors: list = []
+        run_metrics_artifact = None
+
+    class _Orch:
+        def invoke(self, state):
+            result = _Result()
+            result.run_metrics_artifact = orchestrator_module.persist_run_metrics({"x": 1})
+            return result
+
+    class _Harness(harness.ResearchHarness):
+        def run_objectives(self):
+            return _results()
+
+    h = _Harness(tool_registry=object(), client_factory=object, orchestrator_factory=_Orch)
+    payload = h.run(str(tmp_path / "out" / "h.json"), str(tmp_path / "out" / "c.json"))
+    artifact = Path(payload["strict_pipeline_benchmark"]["run_metrics_artifact"])
+    assert artifact.parent == tmp_path / "out" / "runs"
+    assert artifact.exists()
+
+
+def test_main_writes_into_out_dir(tmp_path: Path, monkeypatch) -> None:
+    calls = []
+
+    def fake_run(output, claim, runs_dir=None):
+        calls.append((output, claim))
+        return {
+            "status": "pass",
+            "passed_objectives": 5,
+            "total_objectives": 5,
+            "strict_pipeline_benchmark": {},
+            "claim_ready": True,
+            "artifact_path": output,
+            "claim_artifact_path": claim,
+        }
+
+    monkeypatch.setattr(harness, "run_research_harness", fake_run)
+    assert harness.main(["--out", str(tmp_path)]) == 0
+    assert calls == [
+        (str(tmp_path / "research_harness.json"), str(tmp_path / "research_claim_report.json"))
+    ]
+
+
+def test_blocker_objective_passes_the_no_evidence_gate() -> None:
+    """The stubbed blocker objective must reach the stub LLM tool, not abstain."""
+
+    class _Registry:
+        github_tool = feature_tool = vector_tool = llm_tool = None
+
+    h = harness.ResearchHarness(tool_registry=_Registry(), client_factory=lambda: None)
+    result = h.objective_blocker_detection()
+    assert result.details["risk_source"] == "llm"
+    assert result.passed

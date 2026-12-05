@@ -21,12 +21,12 @@
  ],
  "upserted": [
   {
-   "content": "Sprint sprint_000 for acme/widgets\nPeriod: 2024-01-01T10:00:00+00:00 to 2024-01-14T10:00:00+00:00\nDuration: 13 days\n\nActivity:\n  Issues: 3 total, 1 closed (resolution rate: 33.33%)\n  PRs: 3 total, 1 merged (merge rate: 33.33%)\n  Commits: 2 (frequency: 0.15/day)\n\nCode:\n  Changes: +100 -20 across 3 files\n  Avg PR size: 311 lines, concentration: 0.99\n\nRisk indicators:\n  Stalled issues: 2, Unreviewed PRs: 1\n  Abandoned PRs: 2, Long-open issues: 2\n\nTeam:\n  Unique authors: 4, participation: 0.50\n\nRisk score: 0.55, at-risk: True\nRisk factors: low_issue_resolution, low_pr_merge_rate, long_open_issues",
+   "content": "Sprint sprint_000 for acme/widgets\nPeriod: 2024-01-01T00:00:00+00:00 to 2024-01-14T23:59:59+00:00\nDuration: 13 days\n\nActivity:\n  Issues: 3 total, 1 closed (resolution rate: 33.33%)\n  PRs: 3 total, 1 merged (merge rate: 33.33%)\n  Commits: 2 (frequency: 0.15/day)\n\nCode:\n  Changes: +100 -20 across 3 files\n  Avg PR size: 311 lines, concentration: 0.99\n\nRisk indicators:\n  Stalled issues: 2, Unreviewed PRs: 1\n  Abandoned PRs: 2, Long-open issues: 2\n\nTeam:\n  Unique authors: 4, participation: 0.50\n\nRisk score: 0.55, at-risk: True\nRisk factors: low_issue_resolution, low_pr_merge_rate, long_open_issues",
    "id": "acme_widgets_sprint_000_summary",
    "metadata": {
     "closed_issues": 1,
     "commit_frequency": 0.15384615384615385,
-    "end_date": "2024-01-14T10:00:00+00:00",
+    "end_date": "2024-01-14T23:59:59+00:00",
     "is_at_risk": true,
     "issue_resolution_rate": 0.3333333333333333,
     "merged_prs": 1,
@@ -37,7 +37,7 @@
     "risk_score": 0.55,
     "sprint_id": "sprint_000",
     "stalled_issues": 2,
-    "start_date": "2024-01-01T10:00:00+00:00",
+    "start_date": "2024-01-01T00:00:00+00:00",
     "total_commits": 2,
     "total_issues": 3,
     "total_prs": 3,
@@ -184,12 +184,12 @@
    }
   },
   {
-   "content": "Sprint sprint_001 for acme/widgets\nPeriod: 2024-01-20T12:00:00+00:00 to 2024-02-02T12:00:00+00:00\nDuration: 13 days\n\nActivity:\n  Issues: 1 total, 0 closed (resolution rate: 0.00%)\n  PRs: 1 total, 1 merged (merge rate: 100.00%)\n  Commits: 1 (frequency: 0.08/day)\n\nCode:\n  Changes: +40 -5 across 2 files\n  Avg PR size: 60 lines, concentration: 1.00\n\nRisk indicators:\n  Stalled issues: 1, Unreviewed PRs: 0\n  Abandoned PRs: 0, Long-open issues: 1\n\nTeam:\n  Unique authors: 2, participation: 0.67\n\nRisk score: 0.20, at-risk: False\nRisk factors: low_issue_resolution",
+   "content": "Sprint sprint_001 for acme/widgets\nPeriod: 2024-01-15T00:00:00+00:00 to 2024-01-28T23:59:59+00:00\nDuration: 13 days\n\nActivity:\n  Issues: 1 total, 0 closed (resolution rate: 0.00%)\n  PRs: 1 total, 1 merged (merge rate: 100.00%)\n  Commits: 1 (frequency: 0.08/day)\n\nCode:\n  Changes: +40 -5 across 2 files\n  Avg PR size: 60 lines, concentration: 1.00\n\nRisk indicators:\n  Stalled issues: 1, Unreviewed PRs: 0\n  Abandoned PRs: 0, Long-open issues: 1\n\nTeam:\n  Unique authors: 2, participation: 0.67\n\nRisk score: 0.20, at-risk: False\nRisk factors: low_issue_resolution",
    "id": "acme_widgets_sprint_001_summary",
    "metadata": {
     "closed_issues": 0,
     "commit_frequency": 0.07692307692307693,
-    "end_date": "2024-02-02T12:00:00+00:00",
+    "end_date": "2024-01-28T23:59:59+00:00",
     "is_at_risk": false,
     "issue_resolution_rate": 0.0,
     "merged_prs": 1,
@@ -200,7 +200,7 @@
     "risk_score": 0.2,
     "sprint_id": "sprint_001",
     "stalled_issues": 1,
-    "start_date": "2024-01-20T12:00:00+00:00",
+    "start_date": "2024-01-15T00:00:00+00:00",
     "total_commits": 1,
     "total_issues": 1,
     "total_prs": 1,

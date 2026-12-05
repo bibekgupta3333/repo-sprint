@@ -146,66 +146,99 @@ def test_llm_tool_routes_prompts_to_client():
     assert client.calls[2][0].startswith("Generate interventions")
 
 
+REPO_DATA = {
+    "issues": [{"n": 1}],
+    "prs": [{"n": 2}, {"n": 3}],
+    "commits": [
+        {"sha": "a", "created_at": "2026-01-01T00:00:00"},
+        {"sha": "b", "created_at": "2026-02-01T00:00:00"},
+    ],
+}
+
+
 @pytest.fixture
-def scraper_module(monkeypatch):
-    def install(behaviour):
-        class Scraper:
-            def __init__(self, repo):
-                if isinstance(behaviour, Exception):
-                    raise behaviour
+def scraper_modules(monkeypatch):
+    """Fake API Scraper and LocalScraper; returns the list of recorded constructor calls."""
+    calls: list[tuple] = []
+    behaviour: dict = {"api": REPO_DATA, "local": REPO_DATA}
 
-            def scrape_issues(self, state="all"):
-                return [{"n": 1}]
+    class Scraper:
+        def ingest(self, owner, repo):
+            calls.append(("api", owner, repo))
+            result = behaviour["api"]
+            if isinstance(result, Exception):
+                raise result
+            return result
 
-            def scrape_pull_requests(self, state="all"):
-                return [{"n": 2}, {"n": 3}]
+    class LocalScraper:
+        def __init__(self, path):
+            self.path = path
 
-            def scrape_commits(self, since=None):
-                return [{"since": since}]
+        def ingest(self, owner, repo, offline, verbose):
+            calls.append(("local", self.path, repo, offline))
+            return behaviour["local"]
 
-        module = types.ModuleType("sprint_common.ingest.core.local_scraper")
-        module.LocalScraper = Scraper
-        monkeypatch.setitem(sys.modules, module.__name__, module)
+    for name, attrs in {
+        "sprint_common.ingest.core.scraper": {"Scraper": Scraper},
+        "sprint_common.ingest.core.local_scraper": {"LocalScraper": LocalScraper},
+    }.items():
+        module = types.ModuleType(name)
+        for key, value in attrs.items():
+            setattr(module, key, value)
+        monkeypatch.setitem(sys.modules, name, module)
+    return calls, behaviour
 
-    return install
+
+def test_github_tool_without_token_skips_remote_fetch(tmp_path, scraper_modules, caplog):
+    calls, _ = scraper_modules
+    tool = GitHubDataTool(cache_dir=str(tmp_path / "cache"), token_provider=lambda: None)
+    assert not (tmp_path / "cache").exists()  # nothing is written
+
+    with caplog.at_level("WARNING"):
+        issues = tool.fetch_issues("https://github.com/a/b")
+    assert issues["status"] == "success" and issues["issues"] == [] and issues["total_count"] == 0
+    assert "No GITHUB_TOKEN/GH_TOKEN set" in issues["skipped"]
+    assert "No GITHUB_TOKEN/GH_TOKEN set: skipping GitHub API fetch for a/b" in caplog.text
+    assert tool.fetch_pull_requests("https://github.com/a/b")["total_count"] == 0
+    assert tool.fetch_commits("https://github.com/a/b")["status"] == "success"
+    assert calls == []
+
+    assert "neither a local git checkout" in tool.fetch_issues("just-a-name")["skipped"]
+    assert tool._get_cache_key("a/b", "issues") == tool._get_cache_key("a/b", "issues")
 
 
-def test_github_tool_success_and_error_shapes(tmp_path, scraper_module):
-    tool = GitHubDataTool(cache_dir=str(tmp_path / "cache"))
-    assert (tmp_path / "cache").is_dir()
-
-    scraper_module(None)
+def test_github_tool_with_token_scrapes_once_per_repo(scraper_modules):
+    calls, behaviour = scraper_modules
+    tool = GitHubDataTool(token_provider=lambda: "tok")
     issues = tool.fetch_issues("a/b")
-    assert issues["issues"] == [{"n": 1}] and issues["total_count"] == 1
-    assert issues["cache_hit"] is False and "last_updated" in issues
+    assert issues["issues"] == [{"n": 1}] and issues["cache_hit"] is False
+    assert "last_updated" in issues and "skipped" not in issues
     assert tool.fetch_pull_requests("a/b") == {
         "status": "success",
         "pull_requests": [{"n": 2}, {"n": 3}],
         "total_count": 2,
     }
-    assert tool.fetch_commits("a/b", since="x")["commits"] == [{"since": "x"}]
-    assert tool.fetch_commits("a/b")["commits"] == [{"since": None}]
+    assert [c["sha"] for c in tool.fetch_commits("a/b")["commits"]] == ["a", "b"]
+    assert [c["sha"] for c in tool.fetch_commits("a/b", since="2026-01-15")["commits"]] == ["b"]
+    assert calls == [("api", "a", "b")]  # one scrape shared by all fetches
 
-    scraper_module(Exception("Not a git repository: a/b"))
-    assert tool.fetch_issues("a/b")["issues"] == []
-    assert tool.fetch_pull_requests("a/b")["total_count"] == 0
-    assert tool.fetch_commits("a/b")["status"] == "success"
-
-    scraper_module(Exception("boom"))
-    assert tool.fetch_issues("a/b") == {"status": "error", "issues": [], "error": "boom"}
-    assert tool.fetch_pull_requests("a/b") == {
+    behaviour["api"] = None
+    assert tool.fetch_issues("c/d") == {
         "status": "error",
-        "pull_requests": [],
-        "error": "boom",
+        "issues": [],
+        "error": "GitHub repository c/d is unreachable",
     }
-    assert tool.fetch_commits("a/b") == {"status": "error", "commits": [], "error": "boom"}
-    assert tool._get_cache_key("a/b", "issues") == tool._get_cache_key("a/b", "issues")
+    behaviour["api"] = RuntimeError("boom")
+    assert tool.fetch_commits("e/f") == {"status": "error", "commits": [], "error": "boom"}
 
-    # A missing scraper only degrades gracefully for issues; PRs/commits report an error.
-    scraper_module(ImportError("no scraper"))
-    assert tool.fetch_issues("a/b")["status"] == "success"
-    assert tool.fetch_pull_requests("a/b")["error"] == "no scraper"
-    assert tool.fetch_commits("a/b")["status"] == "error"
+
+def test_github_tool_reads_local_checkout_offline_without_token(tmp_path, scraper_modules):
+    calls, _ = scraper_modules
+    repo = tmp_path / "proj"
+    (repo / ".git").mkdir(parents=True)
+    tool = GitHubDataTool(token_provider=lambda: None)
+    assert tool.fetch_pull_requests(str(repo))["total_count"] == 2
+    assert calls == [("local", str(repo), "proj", True)]
 
 
 def test_feature_tool_falls_back_when_extractor_fails(monkeypatch):
@@ -287,7 +320,9 @@ def test_tool_registry_lookup(monkeypatch, tmp_path):
     assert registry.get_tool("llm") is registry.llm_tool
     assert registry.llm_tool.ollama_client == "client"
     assert registry.get_tool("nope") is None
-    assert (tmp_path / ".cache" / "github").is_dir()
+    # Nothing is created relative to the working directory any more.
+    assert not (tmp_path / ".cache").exists()
+    assert registry.vector_tool.db_path.endswith("chroma_db")
 
 
 def test_public_names_remain_importable():

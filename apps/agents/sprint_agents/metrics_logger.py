@@ -7,6 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from sprint_agents.runtime_paths import runs_dir
+
 
 def _stable_serialize(obj: Any) -> str:
     """Serialize objects deterministically for deduplication keys."""
@@ -141,11 +143,15 @@ def build_run_metrics(state: Any, started_at: float, finished_at: float) -> dict
     }
 
 
-def persist_run_metrics(metrics: dict[str, Any], output_dir: str = "artifacts/runs") -> str:
-    """Persist run metrics to a JSON artifact and return file path."""
-    out_dir = Path(output_dir)
+def persist_run_metrics(metrics: dict[str, Any], output_dir: str | Path | None = None) -> str:
+    """Persist run metrics to a JSON artifact and return its path.
+
+    ``output_dir`` defaults to ``<artifacts>/runs`` (see :mod:`sprint_agents.runtime_paths`;
+    ``$REPO_SPRINT_ARTIFACTS_DIR`` overrides the artifacts root), never the working directory.
+    """
+    out_dir = Path(output_dir) if output_dir else runs_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     out_file = out_dir / f"run_metrics_{stamp}.json"
 
     with out_file.open("w", encoding="utf-8") as handle:

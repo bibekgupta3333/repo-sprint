@@ -11,6 +11,7 @@ import requests
 
 from sprint_cli._shared import (
     BANNER,
+    DEFAULT_OUTPUT_DIR,
     language_totals,
     parse_iso8601,
     print_banner,
@@ -243,7 +244,7 @@ class GitHubRepoIngestor:
 
     def __init__(
         self,
-        output_dir: str = "data",
+        output_dir: str = DEFAULT_OUTPUT_DIR,
         fetch_diffs: bool = False,
         verbose: bool = True,
         pr_diff_limit: int = 20,
@@ -262,7 +263,7 @@ class GitHubRepoIngestor:
     def run(self, owner: str, repo: str) -> dict:
         """Run every step and return a dict of the files written."""
         result: dict = {}
-        Path(self.output_dir).mkdir(exist_ok=True)
+        Path(self.output_dir).mkdir(parents=True, exist_ok=True)
 
         scraper = self._scraper or Scraper()
         repo_data = self._download(scraper, owner, repo)
@@ -271,14 +272,16 @@ class GitHubRepoIngestor:
             return result
 
         self._attach_diffs(scraper, owner, repo, repo_data)
-        raw_file = scraper.save(repo_data)
+        raw_file = scraper.save(repo_data, str(Path(self.output_dir) / "raw"))
         result["raw_file"] = raw_file
 
         self._step(f"STEP 2: Analyzing {owner}/{repo}")
         Analyzer(raw_file).analyze()
 
         self._step(f"STEP 3: Processing {owner}/{repo}")
-        processed_file = Processor.save(Processor(raw_file).process())
+        processed_file = Processor.save(
+            Processor(raw_file).process(), str(Path(self.output_dir) / "processed")
+        )
         result["processed_file"] = processed_file
 
         self._step("STEP 4: Creating sprint-based output with code metrics")
@@ -362,7 +365,7 @@ class GitHubRepoIngestor:
 def ingest_repo(
     owner: str,
     repo: str,
-    output_dir: str = "data",
+    output_dir: str = DEFAULT_OUTPUT_DIR,
     fetch_diffs: bool = False,
     verbose: bool = True,
     pr_diff_limit: int = 20,
@@ -406,7 +409,7 @@ Options:
     --since ISO8601  Include commits on/after this timestamp
     --until ISO8601  Include commits on/before this timestamp
     --days N         Include commits from last N days (exclusive with --since/--until)
-  --output DIR    Output directory for results (default: data)
+  --output DIR    Output directory for results (default: <project>/data)
 
 Outputs:
   sprints.json    Sprint data with code metrics and commits (includes PR commits)
@@ -455,7 +458,9 @@ class IngestCommand:
         parser.add_argument(
             "--days", type=int, default=None, help="Include commits from the last N days"
         )
-        parser.add_argument("--output", default="data", help="Output directory for results")
+        parser.add_argument(
+            "--output", default=DEFAULT_OUTPUT_DIR, help="Output directory for results"
+        )
         return parser
 
     def run(self, args: argparse.Namespace) -> int:
