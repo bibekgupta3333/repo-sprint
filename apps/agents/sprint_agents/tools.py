@@ -16,6 +16,7 @@ import os
 import shutil
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from sprint_agents.guardrails import (  # noqa: F401  (re-exported public API)
@@ -43,6 +44,7 @@ from sprint_agents.llm_prompts import (
     parse_recommendation_response,
     parse_risk_response,
 )
+from sprint_agents.runtime_paths import chroma_dir, github_cache_dir
 
 logger = logging.getLogger(__name__)
 
@@ -67,21 +69,52 @@ __all__ = [
 # ============================================================================
 
 
+def _owner_repo_from_slug(repo_url: str) -> tuple[str, str]:
+    """``owner/repo`` from a GitHub URL or slug (``("", "")`` if it has no owner part)."""
+    slug = repo_url.replace("https://github.com/", "").replace("http://github.com/", "")
+    parts = [p for p in slug.strip("/").split("/") if p]
+    if len(parts) >= 2:
+        return parts[0], parts[1].removesuffix(".git")
+    return "", ""
+
+
 class GitHubDataTool:
-    """Fetch and cache GitHub data (issues, PRs, commits)."""
+    """Collect issues, PRs and commits for a repository.
 
-    def __init__(self, cache_dir: str = ".cache/github"):
-        self.cache_dir = cache_dir
-        self._initialize_cache()
+    * A local git checkout (a path containing ``.git``) is read with
+      :class:`~sprint_common.ingest.core.local_scraper.LocalScraper`; issues/PRs
+      come from the GitHub API only when a token is set, otherwise from commit
+      trailers (offline mode).
+    * A GitHub slug/URL is fetched with the API
+      :class:`~sprint_common.ingest.core.scraper.Scraper` only when
+      ``GITHUB_TOKEN``/``GH_TOKEN`` is set. Without a token nothing is fetched:
+      a warning explains why and the result is empty (``status: skipped``) so the
+      pipeline continues on whatever sprint data the caller supplied.
 
-    def _initialize_cache(self) -> None:
-        """Initialize cache directory."""
-        os.makedirs(self.cache_dir, exist_ok=True)
+    One collection per repository is cached for the lifetime of the tool, so
+    the three ``fetch_*`` calls share a single scrape.
+    """
+
+    def __init__(
+        self,
+        cache_dir: str | None = None,
+        token_provider: Callable[[], str | None] | None = None,
+    ):
+        self.cache_dir = cache_dir or str(github_cache_dir())
+        self._token_provider = token_provider
+        self._collected: dict[str, dict[str, Any]] = {}
 
     def _get_cache_key(self, repo_url: str, data_type: str) -> str:
         """Generate cache key from repo URL and data type."""
         key = f"{repo_url}:{data_type}"
         return hashlib.md5(key.encode()).hexdigest()
+
+    def _token(self) -> str | None:
+        if self._token_provider is not None:
+            return self._token_provider()
+        from sprint_common.ingest.shared import github_token
+
+        return github_token()
 
     def fetch_issues(
         self,
@@ -89,83 +122,118 @@ class GitHubDataTool:
         state: str = "all",
         cache_ttl_hours: int = 6,
     ) -> dict[str, Any]:
-        """
-        Fetch GitHub issues for a repository.
-        Implements caching and rate limit handling.
-        Integrates with sprint_common's LocalScraper.
-        """
-        return self._scrape(
-            repo_url,
-            label="Issue",
-            result_key="issues",
-            scrape=lambda scraper: scraper.scrape_issues(state=state),
-            freshness=True,
-        )
+        """Fetch issues for a repository (``cache_hit``/``last_updated`` included)."""
+        return self._shape(repo_url, "issues", freshness=True)
 
     def fetch_pull_requests(
         self,
         repo_url: str,
         state: str = "all",
     ) -> dict[str, Any]:
-        """Fetch GitHub pull requests."""
-        return self._scrape(
-            repo_url,
-            label="PR",
-            result_key="pull_requests",
-            scrape=lambda scraper: scraper.scrape_pull_requests(state=state),
-        )
+        """Fetch pull requests."""
+        return self._shape(repo_url, "pull_requests")
 
     def fetch_commits(
         self,
         repo_url: str,
         since: str | None = None,
     ) -> dict[str, Any]:
-        """Fetch commit history with metadata."""
-        return self._scrape(
-            repo_url,
-            label="Commit",
-            result_key="commits",
-            scrape=lambda scraper: (
-                scraper.scrape_commits(since=since) if since else scraper.scrape_commits()
-            ),
-        )
+        """Fetch commit history, optionally only commits created at/after ``since``."""
+        result = self._shape(repo_url, "commits")
+        if since and result["status"] == "success":
+            result["commits"] = [
+                c for c in result["commits"] if str(c.get("created_at") or "") >= since
+            ]
+            result["total_count"] = len(result["commits"])
+        return result
 
-    def _scrape(
-        self,
-        repo_url: str,
-        label: str,
-        result_key: str,
-        scrape: Callable[[Any], list],
-        freshness: bool = False,
-    ) -> dict[str, Any]:
-        """Run one LocalScraper call and shape the success / degraded / error payload.
+    def collect(self, repo_url: str) -> dict[str, Any]:
+        """Scrape ``repo_url`` once; returns ``status``, ``issues``, ``pull_requests``, ``commits``."""
+        if repo_url not in self._collected:
+            self._collected[repo_url] = self._collect(repo_url)
+        return self._collected[repo_url]
 
-        ``freshness`` adds ``cache_hit``/``last_updated`` and treats a missing
-        LocalScraper as empty data (issue fetches only, as before).
-        """
-
-        def empty() -> dict[str, Any]:
-            return self._success(result_key, [], freshness)
-
+    def _collect(self, repo_url: str) -> dict[str, Any]:
         try:
-            from sprint_common.ingest.core.local_scraper import LocalScraper
-
-            items = scrape(LocalScraper(repo_url))
-            return self._success(result_key, items, freshness)
+            if (Path(repo_url).expanduser() / ".git").exists():
+                return self._collect_local(Path(repo_url).expanduser())
+            return self._collect_remote(repo_url)
         except Exception as e:
-            if freshness and isinstance(e, ImportError):
-                logger.warning("LocalScraper not available, returning empty")
-                return empty()
+            logger.error(f"GitHub data collection for '{repo_url}' failed: {e}")
+            return {"status": "error", "error": str(e), **self._empty()}
 
-            error_msg = str(e)
-            # Local scraper can require a checked-out repository path.
-            # For slug-only repos, degrade gracefully to empty data.
-            if "Not a git repository" in error_msg:
-                logger.warning(f"{label} fetch skipped for non-local repo '{repo_url}'")
-                return empty()
+    def _collect_local(self, path: Path) -> dict[str, Any]:
+        from sprint_common.ingest.core.local_scraper import LocalScraper
 
-            logger.error(f"{label} fetch failed: {e}")
-            return {"status": "error", result_key: [], "error": error_msg}
+        offline = not self._token()
+        if offline:
+            logger.warning(
+                f"No GITHUB_TOKEN/GH_TOKEN: reading {path} offline "
+                "(commits from git, issues/PRs from commit trailers only)"
+            )
+        data = LocalScraper(str(path)).ingest(
+            owner="local", repo=path.resolve().name, offline=offline, verbose=False
+        )
+        if not data:
+            return {
+                "status": "error",
+                "error": f"Local git scrape of {path} failed",
+                **self._empty(),
+            }
+        return self._from_repo_data(data)
+
+    def _collect_remote(self, repo_url: str) -> dict[str, Any]:
+        owner, repo = _owner_repo_from_slug(repo_url)
+        if not owner:
+            message = f"'{repo_url}' is neither a local git checkout nor an owner/repo slug"
+            logger.warning(f"GitHub fetch skipped: {message}")
+            return {"status": "skipped", "message": message, **self._empty()}
+        if not self._token():
+            message = (
+                f"No GITHUB_TOKEN/GH_TOKEN set: skipping GitHub API fetch for {owner}/{repo}. "
+                "The analysis uses only the sprint data supplied with the request "
+                "(e.g. agent_cli analyze --sprint-file)."
+            )
+            logger.warning(message)
+            return {"status": "skipped", "message": message, **self._empty()}
+
+        from sprint_common.ingest.core.scraper import Scraper
+
+        data = Scraper().ingest(owner, repo)
+        if not data:
+            return {
+                "status": "error",
+                "error": f"GitHub repository {owner}/{repo} is unreachable",
+                **self._empty(),
+            }
+        return self._from_repo_data(data)
+
+    @staticmethod
+    def _empty() -> dict[str, list]:
+        return {"issues": [], "pull_requests": [], "commits": []}
+
+    @staticmethod
+    def _from_repo_data(data: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "status": "success",
+            "issues": list(data.get("issues") or []),
+            "pull_requests": list(data.get("prs") or []),
+            "commits": list(data.get("commits") or []),
+        }
+
+    def _shape(self, repo_url: str, result_key: str, freshness: bool = False) -> dict[str, Any]:
+        """Shape one slice of :meth:`collect` as the success / error payload agents expect.
+
+        A skipped fetch (no token) is reported as an empty success so the
+        pipeline degrades instead of logging errors.
+        """
+        collected = self.collect(repo_url)
+        if collected["status"] == "error":
+            return {"status": "error", result_key: [], "error": collected["error"]}
+        payload = self._success(result_key, collected[result_key], freshness)
+        if collected["status"] == "skipped":
+            payload["skipped"] = collected["message"]
+        return payload
 
     @staticmethod
     def _success(result_key: str, items: list, freshness: bool) -> dict[str, Any]:
@@ -347,14 +415,33 @@ def _format_similarity_results(results: Any, k: int) -> tuple[list[dict], list[f
 
 
 class VectorStoreTool:
-    """Store and retrieve sprint embeddings for RAG."""
+    """Store and retrieve sprint embeddings for RAG.
 
-    def __init__(self, db_path: str = "./chroma_db"):
-        self.db_path = db_path
-        self._initialize_db()
+    The store (``<project>/chroma_db`` by default) is opened lazily on first
+    use, so building a :class:`ToolRegistry` never touches ChromaDB; the agent
+    pipeline itself retrieves through ``SprintChromaDB``.
+    """
+
+    def __init__(self, db_path: str | None = None):
+        self.db_path = db_path or str(chroma_dir())
+        self.client: Any = None
+        self._collection: Any = None
+        self._initialized = False
+
+    @property
+    def collection(self) -> Any:
+        if not self._initialized:
+            self._initialize_db()
+        return self._collection
+
+    @collection.setter
+    def collection(self, value: Any) -> None:
+        self._initialized = True
+        self._collection = value
 
     def _initialize_db(self):
         """Initialize or connect to ChromaDB."""
+        self._initialized = True
         try:
             import chromadb
 

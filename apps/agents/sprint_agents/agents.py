@@ -164,7 +164,21 @@ class DataCollectorAgent(AgentBase):
         self.github_tool = tool_registry.github_tool
 
     def execute(self, state: OrchestratorState) -> OrchestratorState:
-        """Execute data collection for all repositories."""
+        """Execute data collection for all repositories.
+
+        When the caller already supplied sprint data (issues, PRs or commits —
+        e.g. a sprint JSON from the UI or ``agent_cli analyze --sprint-file``)
+        nothing is fetched: that data *is* the sprint under analysis, and
+        merging the repository's latest activity into it would distort it.
+        """
+        if state.github_issues or state.github_prs or state.commits:
+            state.execution_logs.append(
+                f"[data_collector] Using supplied sprint data: {len(state.github_issues)} issues, "
+                f"{len(state.github_prs)} PRs, {len(state.commits)} commits"
+            )
+            self.logger.info("  ✓ Using supplied sprint data; GitHub fetch not needed")
+            return state
+
         self.logger.info(f"Collecting data for {len(state.repositories)} repositories...")
 
         for repo_url in state.repositories:
@@ -181,6 +195,8 @@ class DataCollectorAgent(AgentBase):
                 self._collect(
                     state.commits, self.github_tool.fetch_commits(repo_url), "commits", "Commits"
                 )
+                if issues_result.get("skipped"):
+                    state.execution_logs.append(f"[data_collector] {issues_result['skipped']}")
 
                 # Track cache hits
                 if issues_result.get("cache_hit"):
@@ -296,13 +312,22 @@ class EmbeddingAgent(AgentBase):
             owner, repo = self._parse_owner_repo(state)
 
             # Query ChromaDB with current sprint features
+            features = state.features if isinstance(state.features, dict) else None
             rag_result = chroma.query_similar_sprints(
-                owner=owner,
-                repo=repo,
-                sprint_id=state.sprint_id,
-                features=state.features if isinstance(state.features, dict) else None,
-                k=8,
+                owner=owner, repo=repo, sprint_id=state.sprint_id, features=features, k=8
             )
+            # GitHub slugs are case-insensitive but Chroma's repo filter is not, and
+            # ingested sprints store the slug as written in the data (usually lower case).
+            if not rag_result.get("similar_sprints") and f"{owner}/{repo}" != (
+                f"{owner}/{repo}".lower()
+            ):
+                rag_result = chroma.query_similar_sprints(
+                    owner=owner.lower(),
+                    repo=repo.lower(),
+                    sprint_id=state.sprint_id,
+                    features=features,
+                    k=8,
+                )
 
             # Populate state with RAG context
             similar = rag_result.get("similar_sprints", [])
@@ -492,10 +517,18 @@ class RiskAssessorAgent(AgentBase):
             rag_ctx: dict[str, Any] = {"similar_sprints": state.similar_sprint_ids}
             if state.rag_context and state.rag_context.evidence_citations:
                 rag_ctx["evidence_citations"] = state.rag_context.evidence_citations
-            risk_result = self.llm_tool.analyze_risks(
-                features=state.features,
-                rag_context=rag_ctx,
-            )
+            try:
+                risk_result = self.llm_tool.analyze_risks(
+                    features=state.features,
+                    rag_context=rag_ctx,
+                )
+            except Exception as llm_error:
+                if strict_mode:
+                    raise
+                # Resilient mode: an unreachable model degrades to rule-based risks.
+                self.logger.warning(f"Risk LLM unavailable, using fallback risks: {llm_error}")
+                state.errors.append(f"Risk LLM unavailable (fallback used): {llm_error}")
+                risk_result = {"risks": [], "error": None}
 
             if risk_result.get("error"):
                 self.logger.warning(f"Risk analysis parsing error: {risk_result['error']}")
@@ -621,10 +654,20 @@ class RecommenderAgent(AgentBase):
             # Generate recommendations with evidence citations
             rag_ctx, evidence_pool = self._build_rag_context(state)
 
-            recommendation_result = self.llm_tool.generate_recommendations(
-                risks=risk_dicts,
-                rag_context=rag_ctx,
-            )
+            try:
+                recommendation_result = self.llm_tool.generate_recommendations(
+                    risks=risk_dicts,
+                    rag_context=rag_ctx,
+                )
+            except Exception as llm_error:
+                if strict_mode:
+                    raise
+                # Resilient mode: an unreachable model degrades to rule-based recommendations.
+                self.logger.warning(
+                    f"Recommendation LLM unavailable, using fallback recommendations: {llm_error}"
+                )
+                state.errors.append(f"Recommendation LLM unavailable (fallback used): {llm_error}")
+                recommendation_result = {"recommendations": [], "error": None}
             recommendations = recommendation_result.get("recommendations", [])
             if recommendation_result.get("error"):
                 state.errors.append(f"Recommendation model error: {recommendation_result['error']}")

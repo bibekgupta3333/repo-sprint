@@ -141,7 +141,7 @@
           "affected_issues": [],
           "description": "Risk identified from sprint signals",
           "risk_type": "y",
-          "severity": 0.5
+          "severity": 0.8
         }
       ]
     },

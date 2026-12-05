@@ -9,14 +9,14 @@
       "system_prompt": null
     },
     {
-      "prompt": "Generate interventions for these sprint risks.\n\n**Identified Risks:**\n[]\n\n**Successful Precedents:**\nSprint sprint_007 \u2014 risk: 0.61, at-risk: True, similarity: 0.82\nContext: Sprint 7 summary: 4 open issues, 2 stalled PRs.\nSprint sprint_003 \u2014 risk: 0.20, at-risk: False, similarity: 0.55\nContext: Sprint 3 summary: smooth delivery.\nEvidence URLs: https://github.com/acme/widgets/issues/7\nCurrent analysis snapshot: {\"completion_probability\": 50.0, \"confidence_score\": 0.5, \"health_status\": \"at_risk\", \"health_score\": 48.07, \"delivery_score\": 36.67, \"momentum_score\": 50.0, \"quality_score\": 25.0, \"collaboration_score\": 60.0, \"dependency_risk_score\": 0.0, \"key_signals\": [\"Issue closure rate is below 50%\", \"PR merge rate indicates review bottlenecks\", \"Code changes are highly concentrated in few PRs\"]}\n\nIMPORTANT: Each recommendation MUST include an \"evidence_source\" field that cites\na specific GitHub issue, PR, commit URL, or historical sprint ID as evidence for why\nthis intervention is recommended. If no specific URL is available, cite the similar\nsprint ID (e.g., \"Based on sprint_003 which had similar risk patterns\").\n\nGenerate 4-7 recommendations and prioritize by expected impact.\nEach recommendation description should explain why the intervention is needed now,\nwhat risk it addresses, and what success signal to watch after execution.\n\nReturn JSON array of recommendations:\n[\n  {\n    \"title\": \"<action>\",\n        \"description\": \"<detailed rationale and why-now context>\",\n    \"priority\": \"high|medium|low\",\n        \"expected_impact\": \"<what improves and expected KPI shift>\",\n        \"action\": \"<specific next steps with ownership/timeline hints>\",\n    \"evidence_source\": \"<GitHub URL or sprint reference>\"\n  }\n]\n\nReturn only valid JSON. No markdown code blocks.\n",
+      "prompt": "Generate interventions for these sprint risks.\n\n**Identified Risks:**\n[\n  {\n    \"risk_type\": \"review_bottleneck\",\n    \"severity\": 0.6,\n    \"description\": \"Pull request merge rate is low, indicating possible review bottlenecks.\",\n    \"affected_issues\": [],\n    \"evidence\": null\n  }\n]\n\n**Successful Precedents:**\nSprint sprint_007 \u2014 risk: 0.61, at-risk: True, similarity: 0.82\nContext: Sprint 7 summary: 4 open issues, 2 stalled PRs.\nSprint sprint_003 \u2014 risk: 0.20, at-risk: False, similarity: 0.55\nContext: Sprint 3 summary: smooth delivery.\nEvidence URLs: https://github.com/acme/widgets/issues/7\nCurrent analysis snapshot: {\"completion_probability\": 50.0, \"confidence_score\": 0.5, \"health_status\": \"at_risk\", \"health_score\": 48.07, \"delivery_score\": 36.67, \"momentum_score\": 50.0, \"quality_score\": 25.0, \"collaboration_score\": 60.0, \"dependency_risk_score\": 0.0, \"key_signals\": [\"Issue closure rate is below 50%\", \"PR merge rate indicates review bottlenecks\", \"Code changes are highly concentrated in few PRs\"]}\n\nIMPORTANT: Each recommendation MUST include an \"evidence_source\" field that cites\na specific GitHub issue, PR, commit URL, or historical sprint ID as evidence for why\nthis intervention is recommended. If no specific URL is available, cite the similar\nsprint ID (e.g., \"Based on sprint_003 which had similar risk patterns\").\n\nGenerate 4-7 recommendations and prioritize by expected impact.\nEach recommendation description should explain why the intervention is needed now,\nwhat risk it addresses, and what success signal to watch after execution.\n\nReturn JSON array of recommendations:\n[\n  {\n    \"title\": \"<action>\",\n        \"description\": \"<detailed rationale and why-now context>\",\n    \"priority\": \"high|medium|low\",\n        \"expected_impact\": \"<what improves and expected KPI shift>\",\n        \"action\": \"<specific next steps with ownership/timeline hints>\",\n    \"evidence_source\": \"<GitHub URL or sprint reference>\"\n  }\n]\n\nReturn only valid JSON. No markdown code blocks.\n",
       "system_prompt": null
     }
   ],
   "state": {
     "analysis_source": "error",
     "cache_hits": 0,
-    "cache_misses": 1,
+    "cache_misses": 0,
     "comments": [],
     "commits": [
       {
@@ -43,8 +43,8 @@
     },
     "errors": [
       "LLM reasoning failed: Ollama API error: connection refused",
-      "Risk assessment failed: Ollama API error: connection refused",
-      "Recommendation generation failed: Ollama API error: connection refused"
+      "Risk LLM unavailable (fallback used): Ollama API error: connection refused",
+      "Recommendation LLM unavailable (fallback used): Ollama API error: connection refused"
     ],
     "eval_mode": "resilient",
     "evidence_citations": [
@@ -59,13 +59,15 @@
     "execution_logs": [
       "[router] Initialized orchestration at <TS>",
       "[router] Processing 1 repositories",
-      "[data_collector] Collected 3 issues, 1 PRs, 1 commits",
+      "[data_collector] Using supplied sprint data: 3 issues, 1 PRs, 1 commits",
       "[dependency_graph] Analyzed 1 repos, found 0 dependencies",
       "[feature_engineer] Extracted 25 features",
       "[synthetic_data_generator] Generated 3 synthetic sprints, validated 0/0 metrics (realism: 0.0%)",
       "[embedding_agent] RAG retrieval: 2 similar sprints, 1 evidence citations",
       "[sprint_analyzer] Multi-modal sprint intelligence computed",
       "[lora_training_orchestrator] Tracked 1 projects, triggered training: False",
+      "[risk_assessor] Identified 1 risks",
+      "[recommender] Generated 1 recommendations",
       "[explainer] Narrative explanation generated"
     ],
     "feature_vector": [
@@ -171,7 +173,15 @@
         "state": "open"
       }
     ],
-    "identified_risks": [],
+    "identified_risks": [
+      {
+        "affected_issues": [],
+        "description": "Pull request merge rate is low, indicating possible review bottlenecks.",
+        "evidence": null,
+        "risk_type": "review_bottleneck",
+        "severity": 0.6
+      }
+    ],
     "llm_reasoning_explanation": null,
     "lora_adapters_active": [],
     "lora_metrics": {},
@@ -191,7 +201,7 @@
       "created_at": "<TS>",
       "due_on": "<TS>"
     },
-    "narrative_explanation": "# Sprint Intelligence Report\n\n## Executive Summary\n- **Completion Probability**: 50%\n- **Sprint Health**: At_Risk\n- **Model Confidence**: 0.50\n- **Composite Health Score**: 48.1/100\n- **Cross-Repo Dependency Risk**: 0.0/100\n- **Key Signals**:\n  - Issue closure rate is below 50%\n  - PR merge rate indicates review bottlenecks\n  - Code changes are highly concentrated in few PRs\n\n## Historical Pattern Match (RAG)\nForecast grounded in **2** similar historical sprint cases. Top matches and risk posture:\n\n- **sprint_007** (acme/widgets) \u2014 similarity: 0.82, risk score: 0.61, at-risk: True\n- **sprint_003** (acme/gadgets) \u2014 similarity: 0.55, risk score: 0.20, at-risk: False\n\n## Citations\n- https://github.com/acme/widgets/issues/7\n- https://github.com/acme/widgets/issues/1\n- https://github.com/acme/widgets/pull/2\n- https://github.com/acme/widgets/commit/abc\n- https://github.com/acme/gadgets/issues/1\n- https://github.com/acme/gadgets/pull/2\n- https://github.com/acme/gadgets/commit/abc\n",
+    "narrative_explanation": "# Sprint Intelligence Report\n\n## Executive Summary\n- **Completion Probability**: 50%\n- **Sprint Health**: At_Risk\n- **Model Confidence**: 0.50\n- **Composite Health Score**: 48.1/100\n- **Cross-Repo Dependency Risk**: 0.0/100\n- **Key Signals**:\n  - Issue closure rate is below 50%\n  - PR merge rate indicates review bottlenecks\n  - Code changes are highly concentrated in few PRs\n\n## Historical Pattern Match (RAG)\nForecast grounded in **2** similar historical sprint cases. Top matches and risk posture:\n\n- **sprint_007** (acme/widgets) \u2014 similarity: 0.82, risk score: 0.61, at-risk: True\n- **sprint_003** (acme/gadgets) \u2014 similarity: 0.55, risk score: 0.20, at-risk: False\n\n## Detailed Risk Breakdown\n- **Review_Bottleneck** (severity: 0.6/1.0)\n  Pull request merge rate is low, indicating possible review bottlenecks.\n- **Review_Bottleneck** (severity: 0.6/1.0)\n  Pull request merge rate is low, indicating possible review bottlenecks.\n\n## Detailed Recommendations\n- **Unblock review pipeline with SLA and reviewer rotation** [MEDIUM]\n  Why: Review throughput is constraining completion. Create a rotating reviewer schedule, set a 24-hour first-response SLA for PRs, and prioritize stale review queues.\n  Action: Assign one triage owner, tag stale PRs older than 48h, and run a daily merge window until merge-rate stabilizes above target.\n  Expected impact: Faster PR cycle time and lower spillover risk into next sprint\n  Evidence source: https://github.com/acme/widgets/issues/7\n\n## Immediate 48-Hour Execution Plan\n1. **Unblock review pipeline with SLA and reviewer rotation** \u2014 Assign one triage owner, tag stale PRs older than 48h, and run a daily merge window until merge-rate stabilizes above target.\n\n## Citations\n- https://github.com/acme/widgets/issues/7\n- https://github.com/acme/widgets/issues/1\n- https://github.com/acme/widgets/pull/2\n- https://github.com/acme/widgets/commit/abc\n- https://github.com/acme/gadgets/issues/1\n- https://github.com/acme/gadgets/pull/2\n- https://github.com/acme/gadgets/commit/abc\n",
     "next_agent": null,
     "processed_data": [],
     "rag_context": {
@@ -218,13 +228,22 @@
         }
       ]
     },
-    "recommendation_source": "error",
-    "recommendations": [],
+    "recommendation_source": "fallback",
+    "recommendations": [
+      {
+        "action": "Assign one triage owner, tag stale PRs older than 48h, and run a daily merge window until merge-rate stabilizes above target.",
+        "description": "Review throughput is constraining completion. Create a rotating reviewer schedule, set a 24-hour first-response SLA for PRs, and prioritize stale review queues.",
+        "evidence_source": "https://github.com/acme/widgets/issues/7",
+        "expected_impact": "Faster PR cycle time and lower spillover risk into next sprint",
+        "priority": "medium",
+        "title": "Unblock review pipeline with SLA and reviewer rotation"
+      }
+    ],
     "repositories": [
       "acme/widgets"
     ],
     "repository_url": "",
-    "risk_source": "error",
+    "risk_source": "fallback",
     "risk_summary": null,
     "run_metrics": {
       "citation_quality": {
@@ -234,19 +253,19 @@
       },
       "counts": {
         "errors": 3,
-        "execution_logs": 10,
-        "recommendations": 0,
-        "risks": 0
+        "execution_logs": 12,
+        "recommendations": 1,
+        "risks": 1
       },
       "f1_method": "per_sprint_delivery_f1",
       "f1_score": 0.3636,
       "f1_warnings": [],
-      "fallback_rate": 0.0,
-      "parse_success_rate": 0.0,
+      "fallback_rate": 0.6667,
+      "parse_success_rate": 0.6667,
       "source_breakdown": {
         "analysis": "error",
-        "recommendation": "error",
-        "risk": "error"
+        "recommendation": "fallback",
+        "risk": "fallback"
       }
     },
     "should_continue": true,

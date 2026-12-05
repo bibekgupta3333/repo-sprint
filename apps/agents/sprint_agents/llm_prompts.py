@@ -10,6 +10,10 @@ import json
 from typing import Any
 
 from sprint_agents.guardrails import normalize_sprint_analysis
+from sprint_agents.llm_config import strip_think_blocks
+
+# Words small models use instead of a 0-1 severity number.
+_SEVERITY_WORDS = {"critical": 0.9, "high": 0.8, "medium": 0.5, "moderate": 0.5, "low": 0.2}
 
 
 def build_completion_prompt(
@@ -154,8 +158,55 @@ Return only valid JSON. No markdown code blocks.
 """
 
 
+def _clean_response(response: str) -> str:
+    """Drop ``<think>`` blocks and markdown code fences around a JSON reply."""
+    cleaned = strip_think_blocks(response or "").strip()
+    if "```" in cleaned:
+        cleaned = cleaned.replace("```json", "").replace("```", "").strip()
+    return cleaned
+
+
+def _try_json(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+
+def _coerce_items(parsed: Any, key: str, marker: str) -> list[dict[str, Any]]:
+    """Find the list of item dicts in a parsed reply.
+
+    Accepts a bare array, ``{key: [...]}``, a single item object (has ``marker``),
+    or any object whose first list value holds dicts (JSON mode makes models wrap
+    arrays under arbitrary keys).
+    """
+    if isinstance(parsed, list):
+        return [p for p in parsed if isinstance(p, dict)]
+    if not isinstance(parsed, dict):
+        return []
+    if isinstance(parsed.get(key), list):
+        return [p for p in parsed[key] if isinstance(p, dict)]
+    if marker in parsed:
+        return [parsed]
+    for value in parsed.values():
+        if isinstance(value, list) and any(isinstance(v, dict) for v in value):
+            return [v for v in value if isinstance(v, dict)]
+    return []
+
+
+def _severity(raw: Any) -> float:
+    if isinstance(raw, str) and raw.strip().lower() in _SEVERITY_WORDS:
+        return _SEVERITY_WORDS[raw.strip().lower()]
+    try:
+        severity = float(raw)
+    except (TypeError, ValueError):
+        severity = 0.5
+    return max(0.0, min(1.0, severity))
+
+
 def parse_completion_response(response: str) -> dict[str, Any]:
     """Parse LLM completion prediction response."""
+    response = strip_think_blocks(response or "")
     try:
         # Extract JSON from response
         json_str = response[response.find("{") : response.rfind("}") + 1]
@@ -177,25 +228,24 @@ def parse_completion_response(response: str) -> dict[str, Any]:
 def parse_risk_response(response: str) -> dict[str, Any]:
     """Parse LLM risk analysis response."""
     try:
-        cleaned = response.strip()
-        if "```" in cleaned:
-            cleaned = cleaned.replace("```json", "").replace("```", "").strip()
+        cleaned = _clean_response(response)
 
-        risks: list[dict[str, Any]] = []
+        whole = _try_json(cleaned)
+        if whole is not None:
+            risks = _coerce_items(whole, "risks", "risk_type")
+        else:
+            risks = []
+            # Case 1: direct array embedded in prose
+            if "[" in cleaned and "]" in cleaned:
+                json_str = cleaned[cleaned.find("[") : cleaned.rfind("]") + 1]
+                parsed = json.loads(json_str)
+                if isinstance(parsed, list):
+                    risks = [r for r in parsed if isinstance(r, dict)]
 
-        # Case 1: direct array
-        if "[" in cleaned and "]" in cleaned:
-            json_str = cleaned[cleaned.find("[") : cleaned.rfind("]") + 1]
-            parsed = json.loads(json_str)
-            if isinstance(parsed, list):
-                risks = [r for r in parsed if isinstance(r, dict)]
-
-        # Case 2: wrapped object, e.g. {"risks": [...]}
-        if not risks and "{" in cleaned and "}" in cleaned:
-            json_obj = cleaned[cleaned.find("{") : cleaned.rfind("}") + 1]
-            parsed_obj = json.loads(json_obj)
-            if isinstance(parsed_obj, dict) and isinstance(parsed_obj.get("risks"), list):
-                risks = [r for r in parsed_obj.get("risks", []) if isinstance(r, dict)]
+            # Case 2: wrapped object, e.g. {"risks": [...]}
+            if not risks and "{" in cleaned and "}" in cleaned:
+                json_obj = cleaned[cleaned.find("{") : cleaned.rfind("}") + 1]
+                risks = _coerce_items(json.loads(json_obj), "risks", "risk_type")
 
         normalized: list[dict[str, Any]] = []
         for risk in risks:
@@ -211,17 +261,10 @@ def parse_risk_response(response: str) -> dict[str, Any]:
                         if digits:
                             affected_issues.append(int(digits))
 
-            severity_raw = risk.get("severity", 0.5)
-            try:
-                severity = float(severity_raw)
-            except (TypeError, ValueError):
-                severity = 0.5
-            severity = max(0.0, min(1.0, severity))
-
             normalized.append(
                 {
                     "risk_type": str(risk.get("risk_type", "delivery_risk")),
-                    "severity": severity,
+                    "severity": _severity(risk.get("severity", 0.5)),
                     "description": str(
                         risk.get("description", "Risk identified from sprint signals")
                     ),
@@ -237,13 +280,16 @@ def parse_risk_response(response: str) -> dict[str, Any]:
 def parse_recommendation_response(response: str) -> dict[str, Any]:
     """Parse LLM recommendation response."""
     try:
-        cleaned = response.strip()
+        cleaned = _clean_response(response)
 
-        # Handle markdown code fences
-        if "```" in cleaned:
-            cleaned = cleaned.replace("```json", "").replace("```", "").strip()
+        whole = _try_json(cleaned)
+        if isinstance(whole, (list, dict)):
+            items = _coerce_items(whole, "recommendations", "title")
+            if items or isinstance(whole, list) or isinstance(whole.get("recommendations"), list):
+                return {"recommendations": items, "error": None}
+            return {"recommendations": [], "error": "No valid JSON recommendations found"}
 
-        # Case 1: direct array
+        # Case 1: direct array embedded in prose
         if "[" in cleaned and "]" in cleaned:
             json_str = cleaned[cleaned.find("[") : cleaned.rfind("]") + 1]
             parsed = json.loads(json_str)
@@ -258,12 +304,10 @@ def parse_recommendation_response(response: str) -> dict[str, Any]:
             json_obj = cleaned[cleaned.find("{") : cleaned.rfind("}") + 1]
             parsed_obj = json.loads(json_obj)
             if isinstance(parsed_obj, dict):
-                recommendations = parsed_obj.get("recommendations", [])
-                if isinstance(recommendations, list):
-                    return {
-                        "recommendations": [p for p in recommendations if isinstance(p, dict)],
-                        "error": None,
-                    }
+                return {
+                    "recommendations": _coerce_items(parsed_obj, "recommendations", "title"),
+                    "error": None,
+                }
 
         return {"recommendations": [], "error": "No valid JSON recommendations found"}
     except (json.JSONDecodeError, ValueError):

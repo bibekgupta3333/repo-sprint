@@ -75,8 +75,12 @@ def create_mock_state() -> OrchestratorState:
     return state
 
 
-def run_orchestrator_invocation() -> bool:
-    """Run the full orchestrator on mock data; return True when every smoke check passes."""
+def run_orchestrator_invocation(artifacts_dir: str | None = None) -> bool:
+    """Run the full orchestrator on mock data; return True when every smoke check passes.
+
+    Run metrics go to ``artifacts_dir`` (default: ``$REPO_SPRINT_ARTIFACTS_DIR`` or
+    ``<project>/artifacts``).
+    """
 
     logger.info("=" * 70)
     logger.info("END-TO-END WORKFLOW TEST")
@@ -89,7 +93,7 @@ def run_orchestrator_invocation() -> bool:
 
         # Create orchestrator
         logger.info("[Step 2] Initializing MasterOrchestrator...")
-        orchestrator = MasterOrchestrator()
+        orchestrator = MasterOrchestrator(artifacts_dir=artifacts_dir)
 
         # Execute workflow
         logger.info("[Step 3] Invoking agent workflow...")
@@ -164,9 +168,9 @@ def run_orchestrator_invocation() -> bool:
         return False
 
 
-def test_orchestrator_invocation():
-    """Test full orchestrator invocation with mock data."""
-    assert run_orchestrator_invocation()
+def test_orchestrator_invocation(tmp_path):
+    """Test full orchestrator invocation with mock data (artifacts under tmp_path)."""
+    assert run_orchestrator_invocation(artifacts_dir=str(tmp_path / "artifacts"))
 
 
 if __name__ == "__main__":

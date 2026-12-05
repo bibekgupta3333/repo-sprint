@@ -71,9 +71,10 @@ def test_orchestrator_end_to_end_matches_golden(
     orchestrator = MasterOrchestrator(ollama_client=client)
     result = orchestrator.invoke(_input_state(eval_mode))
 
-    # run metrics are persisted relative to cwd (tmp_path here)
-    assert result.run_metrics_artifact.startswith("artifacts/runs/run_metrics_")
-    assert (isolated_pipeline / result.run_metrics_artifact).is_file()
+    # run metrics go to $REPO_SPRINT_ARTIFACTS_DIR/runs (tmp_path/artifacts here), not the cwd
+    artifact = Path(result.run_metrics_artifact)
+    assert artifact.parent == (isolated_pipeline / "artifacts" / "runs").resolve()
+    assert artifact.name.startswith("run_metrics_") and artifact.is_file()
 
     snapshot = _snapshot(result, client, scrubber)
     golden_path = GOLDEN_DIR / f"{scenario}.json"
@@ -132,8 +133,10 @@ def test_default_orchestrator_runs_with_ollama_unreachable(isolated_pipeline, mo
 
     result = orchestrator.invoke(_input_state())
     assert result.workflow_complete is True
+    # Resilient mode: the reasoner reports the outage, risk/recommendation degrade to fallbacks.
     assert result.analysis_source == "error"
-    assert result.risk_source == "error"
-    assert result.recommendation_source == "error"
+    assert result.risk_source == "fallback"
+    assert result.recommendation_source == "fallback"
+    assert result.identified_risks and result.recommendations
     assert any("Ollama API error" in e for e in result.errors)
     assert result.narrative_explanation.startswith("# Sprint Intelligence Report")

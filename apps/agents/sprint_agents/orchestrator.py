@@ -8,6 +8,7 @@ import logging
 import time
 from collections.abc import Iterator
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from langgraph.graph import END, StateGraph
@@ -30,6 +31,7 @@ from sprint_agents.metrics_logger import (
     deduplicate_state_collections,
     persist_run_metrics,
 )
+from sprint_agents.runtime_paths import runs_dir
 from sprint_agents.sprint_scoring import score_sprint_health
 from sprint_agents.state import OrchestratorState
 from sprint_agents.synthetic_data_generator_agent import SyntheticDataGeneratorAgent
@@ -90,8 +92,14 @@ class MasterOrchestrator:
         self,
         ollama_client: OllamaClient | None = None,
         tool_registry: ToolRegistry | None = None,
+        artifacts_dir: str | Path | None = None,
     ):
-        """Initialize orchestrator with clients and tools."""
+        """Initialize orchestrator with clients and tools.
+
+        ``artifacts_dir`` is where run metrics go (``<artifacts_dir>/runs``); it
+        defaults to ``$REPO_SPRINT_ARTIFACTS_DIR`` or ``<project>/artifacts``.
+        """
+        self.artifacts_dir = artifacts_dir
         self.ollama_client = ollama_client or get_ollama_client()
         self.tool_registry = tool_registry or ToolRegistry(self.ollama_client)
         self.config = OrchestratorConfig()
@@ -308,7 +316,14 @@ class MasterOrchestrator:
         state_obj = guardrail_state_results(state_obj)
 
         run_metrics = normalize_run_metrics(build_run_metrics(state_obj, started_at, finished_at))
-        artifact_path = persist_run_metrics(run_metrics)
+        # Only pass output_dir when one was configured here: evaluations patch
+        # persist_run_metrics with their own output_dir partial.
+        if self.artifacts_dir:
+            artifact_path = persist_run_metrics(
+                run_metrics, output_dir=runs_dir(self.artifacts_dir)
+            )
+        else:
+            artifact_path = persist_run_metrics(run_metrics)
         state_obj.run_metrics = run_metrics
         state_obj.run_metrics_artifact = artifact_path
 
@@ -334,6 +349,7 @@ class MasterOrchestrator:
 
 def create_orchestrator(
     ollama_client: OllamaClient | None = None,
+    artifacts_dir: str | Path | None = None,
 ) -> MasterOrchestrator:
     """Create and initialize master orchestrator."""
-    return MasterOrchestrator(ollama_client=ollama_client)
+    return MasterOrchestrator(ollama_client=ollama_client, artifacts_dir=artifacts_dir)
