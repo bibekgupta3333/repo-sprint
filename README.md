@@ -142,7 +142,14 @@ export GITHUB_TOKEN=your_github_personal_access_token
 # Ollama LLM configuration (optional—defaults shown)
 export OLLAMA_BASE_URL=http://localhost:11434
 export OLLAMA_MODEL=qwen3:0.6b
+export OLLAMA_TEMPERATURE=0.7      # 0 for reproducible runs
+export OLLAMA_SEED=                # e.g. 42
+
+# Where run metrics and inference history are written (default: ./artifacts)
+export REPO_SPRINT_ARTIFACTS_DIR=
 ```
+
+See `.env.example` for the full list. `GITHUB_TOKEN` is only needed for GitHub API ingestion; local/offline ingestion and analysis of existing sprint files work without it.
 
 **Note:** The app reads either `GITHUB_TOKEN` or `GH_TOKEN` for GitHub authentication.
 
@@ -151,8 +158,9 @@ export OLLAMA_MODEL=qwen3:0.6b
 In a separate terminal:
 
 ```bash
-ollama serve
-ollama pull qwen3:0.6b
+ollama serve          # skip if the Ollama app is already running
+make ollama-pull      # ollama pull qwen3:0.6b
+make ollama-check     # verifies the server and that the model is installed
 ```
 
 This starts the Ollama server at `http://localhost:11434` and downloads the default model.
@@ -165,6 +173,19 @@ make run
 ```
 
 Open your browser to `http://localhost:8000`
+
+## Run the Pipelines End-to-End
+
+With Ollama running and `qwen3:0.6b` pulled:
+
+| Pipeline | Command | What you get |
+|---|---|---|
+| Agent analysis (CLI) | `make analyze` (defaults: `SPRINT_FILE=data/mintplex-labs_anything-llm_sprints.json SPRINT_ID=sprint_009`) | Health, risks, recommendations; the summary shows `analysis=llm, risk=llm, recommendation=llm` when the LLM stages succeed (~30–60 s on CPU) |
+| Web UI | `make run`, open http://localhost:8000 → Sprint Analysis | Same pipeline from the browser; repo-only mode uses the local `data/<owner>_<repo>_sprints.json` |
+| Offline data pipeline | `make demo-offline DEMO_OUT=/tmp/repo-sprint-demo` | Ingests this repo from git (no token), windows it into 14-day sprints, indexes it in a fresh ChromaDB and runs a retrieval query |
+| Final experiment | `make experiment ARGS="--out /tmp/final_experiment --limit 5"` | Baselines + zero-shot LLM + agentic run on a small subset; CSV/JSON/PNGs in `--out` |
+
+If Ollama is down, the agent pipeline still completes in resilient mode using rule-based fallbacks (sources show `fallback`). Run `make test-integration` to check the real-Ollama path.
 
 ## Navigation Guide
 

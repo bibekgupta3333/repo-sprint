@@ -10,7 +10,7 @@ PORT ?= 8000
 
 .PHONY: help install install-dev lint format format-check test test-integration check run \
         ingest ingest-local org-pipeline synthetic calibrate prepare-training \
-        chroma-ingest chroma-query experiment clean
+        chroma-ingest chroma-query experiment clean ollama-check ollama-pull analyze demo-offline
 
 help:  ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n", $$1, $$2}'
@@ -42,6 +42,28 @@ check: lint format-check test  ## Lint + format check + tests (what CI runs)
 
 run:  ## Start the web app on $(HOST):$(PORT)
 	$(PYTHON) -m uvicorn sprint_frontend.app:app --host $(HOST) --port $(PORT) --reload
+
+# ---- LLM ----
+OLLAMA_MODEL ?= qwen3:0.6b
+SPRINT_FILE ?= data/mintplex-labs_anything-llm_sprints.json
+SPRINT_ID ?= sprint_009
+
+ollama-pull:  ## Download the default model (OLLAMA_MODEL)
+	ollama pull $(OLLAMA_MODEL)
+
+ollama-check:  ## Verify Ollama is running and OLLAMA_MODEL is installed
+	$(PYTHON) -m sprint_cli.check_ollama --model $(OLLAMA_MODEL)
+
+analyze:  ## Run the agent pipeline on one sprint: make analyze SPRINT_FILE=... SPRINT_ID=...
+	$(PYTHON) -m sprint_cli.agent_cli analyze --sprint-file $(SPRINT_FILE) --sprint-id $(SPRINT_ID) $(ARGS)
+
+# ---- offline demo: local repo -> sprints -> ChromaDB -> retrieval (no token, writes only to DEMO_OUT) ----
+DEMO_OUT ?= /tmp/repo-sprint-demo
+
+demo-offline:  ## Ingest this repo offline into DEMO_OUT, index it and run a query
+	$(PYTHON) -m sprint_cli.ingest_local . --owner bibekgupta3333 --repo repo-sprint --offline --diffs --output $(DEMO_OUT)/data
+	$(PYTHON) -m sprint_common.vectorstore --data-dir $(DEMO_OUT)/data --db-path $(DEMO_OUT)/chroma_db
+	$(PYTHON) -m sprint_common.vectorstore --db-path $(DEMO_OUT)/chroma_db --org bibekgupta3333 --repo repo-sprint --query "monorepo refactor" -k 3
 
 # ---- data / pipeline (pass extra flags with ARGS="...") ----
 ingest:  ## GitHub API ingest: make ingest ARGS="golang go --diffs"
