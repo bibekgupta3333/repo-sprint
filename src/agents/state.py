@@ -124,12 +124,12 @@ class OrchestratorState(BaseModel):
 
     # ========== LLM Analysis (from LLM Reasoner Agent) ==========
     sprint_analysis: Optional[dict] = None  # Parsed LLM result dict
-    analysis_source: Optional[str] = None  # llm | fallback | rule | none | error
+    analysis_source: Optional[str] = None  # llm | fallback | rule | abstained | none | error
     llm_reasoning_explanation: Optional[str] = None
 
     # ========== Risk Assessment (from Risk Assessor Agent) ==========
     identified_risks: Annotated[list[RiskItem], operator.add] = Field(default_factory=list)
-    risk_source: Optional[str] = None  # llm | fallback | rule | none | error
+    risk_source: Optional[str] = None  # llm | fallback | rule | abstained | none | error
     risk_summary: Optional[str] = None
 
     # ========== Recommendations (from Recommender Agent) ==========

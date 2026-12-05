@@ -330,3 +330,43 @@ class RiskLabeler:
                 if metrics["unreviewed_prs"] > 0 else None,
             ],
         }
+
+
+# Features RiskLabeler reads when computing is_at_risk. Training a classifier
+# on any of these reproduces the labeler formula exactly and yields F1 ~= 1.0.
+# See ControlKeel finding ml.target_leakage.
+LABEL_DERIVING_FEATURES: tuple[str, ...] = (
+    "stalled_issues",
+    "total_issues",
+    "issue_resolution_rate",
+    "total_prs",
+    "pr_merge_rate",
+    "long_open_issues",
+    "total_commits",
+)
+
+# Algebraic neighbors of LABEL_DERIVING_FEATURES (numerators or quotients).
+# Excluded from training as a defensive measure against residual leakage.
+TIGHTLY_COUPLED_FEATURES: tuple[str, ...] = (
+    "closed_issues",     # numerator of issue_resolution_rate
+    "merged_prs",        # numerator of pr_merge_rate
+    "commit_frequency",  # total_commits / days_span
+)
+
+# Default feature set for any classifier training. Use this in place of the
+# full SprintMetrics schema when feeding XGBoost or any supervised model.
+LEAKAGE_FREE_FEATURES: tuple[str, ...] = (
+    "days_span",
+    "issue_age_avg",
+    "pr_age_avg",
+    "total_code_changes",
+    "avg_pr_size",
+    "code_concentration",
+    "total_additions",
+    "total_deletions",
+    "files_changed",
+    "unreviewed_prs",
+    "abandoned_prs",
+    "unique_authors",
+    "author_participation",
+)

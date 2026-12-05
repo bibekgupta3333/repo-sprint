@@ -36,6 +36,8 @@ np.random.seed(42)
 ROOT = Path("..").resolve()
 OUT  = ROOT / "artifacts" / "final_experiment"
 OUT.mkdir(parents=True, exist_ok=True)
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 print("Project root:", ROOT)
 print("Artifacts   :", OUT)
 
@@ -45,16 +47,14 @@ print("Artifacts   :", OUT)
 # In[2]:
 
 
-NUMERIC_FEATURES = [
-    "days_span", "issue_age_avg", "pr_age_avg",
-    "total_issues", "total_prs", "total_commits",
-    "closed_issues", "merged_prs",
-    "issue_resolution_rate", "pr_merge_rate", "commit_frequency",
-    "total_code_changes", "avg_pr_size", "code_concentration",
-    "stalled_issues", "unreviewed_prs", "abandoned_prs", "long_open_issues",
-    "unique_authors", "author_participation",
-    "total_additions", "total_deletions", "files_changed",
-]
+# Leakage-free feature set. The previous NUMERIC_FEATURES list included every
+# input that RiskLabeler reads when assigning is_at_risk, so the classifier
+# trivially recovered the labeler formula and reported F1=1.0 (target leakage,
+# see ControlKeel finding ml.target_leakage). LEAKAGE_FREE_FEATURES drops the
+# label-deriving inputs and their algebraic neighbors so the reported metric
+# reflects real predictive signal rather than the labeler tautology.
+from src.data.features import LEAKAGE_FREE_FEATURES
+NUMERIC_FEATURES = list(LEAKAGE_FREE_FEATURES)
 
 def sprint_row(sp: dict, source: str) -> dict:
     m = sp.get("metrics", {})
@@ -122,13 +122,15 @@ X_test,     y_test     = real_test[NUMERIC_FEATURES].values, real_test["label"].
 # In[4]:
 
 
-def rule_predict(X: np.ndarray, feat=NUMERIC_FEATURES) -> np.ndarray:
-    idx = {f: i for i, f in enumerate(feat)}
-    stalled = X[:, idx["stalled_issues"]]
-    pmr     = X[:, idx["pr_merge_rate"]]
-    irr     = X[:, idx["issue_resolution_rate"]]
-    longop  = X[:, idx["long_open_issues"]]
-    cf      = X[:, idx["commit_frequency"]]
+# The rule baseline reads the labeler-input features directly from the
+# dataframe. It is a transparent heuristic, not a learned model, so leakage
+# from those features is acceptable and expected.
+def rule_predict(frame: pd.DataFrame) -> np.ndarray:
+    stalled = frame["stalled_issues"].to_numpy(dtype=float)
+    pmr     = frame["pr_merge_rate"].to_numpy(dtype=float)
+    irr     = frame["issue_resolution_rate"].to_numpy(dtype=float)
+    longop  = frame["long_open_issues"].to_numpy(dtype=float)
+    cf      = frame["commit_frequency"].to_numpy(dtype=float)
     score = (
         0.30 * (stalled >= 3).astype(float)
         + 0.20 * (pmr < 0.5).astype(float)
@@ -138,7 +140,7 @@ def rule_predict(X: np.ndarray, feat=NUMERIC_FEATURES) -> np.ndarray:
     )
     return (score >= 0.40).astype(int)
 
-y_pred_rule = rule_predict(X_test)
+y_pred_rule = rule_predict(real_test)
 print("B1 · Rule-based")
 print(classification_report(y_test, y_pred_rule, target_names=["healthy", "at-risk"], zero_division=0))
 
@@ -256,7 +258,7 @@ else:
     print("Skipping B4 — Ollama not available. Start with `ollama serve && ollama pull llama3`.")
 
 
-# ## 6. AG — Agentic + RAG (aggregated from 28 logged production runs)
+# ## 6. AG — Agentic + RAG (aggregated from logged production runs in artifacts/runs/)
 
 # In[9]:
 

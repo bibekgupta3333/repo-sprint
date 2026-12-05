@@ -9,7 +9,7 @@ The application runs against local Ollama models and can use GitHub data for ing
 ## Key Features
 
 - **Data Ingestion**: Automatically collect and process GitHub repositories (issues, pull requests, commits, discussions)
-- **Multi-Agent Analysis**: 11-agent LLM pipeline for feature extraction, risk assessment, sprint forecasting, and recommendations
+- **Multi-Agent Analysis**: LangGraph orchestration over 10 agent classes (12 orchestrator nodes) for feature extraction, risk assessment, sprint forecasting, and recommendations. Agents abstain when RAG retrieval similarity is below `CK_RAG_MIN_SIMILARITY` (default 0.35).
 - **Retrieval-Augmented Generation**: Context-aware analysis powered by ChromaDB vector store and local Ollama LLMs
 - **Interactive UI**: Configure analysis parameters, select local Ollama models, view sprint insights and recommendations
 - **Local-First**: All processing happens locally—no cloud dependencies, no external API calls to LLM providers
@@ -88,7 +88,7 @@ graph TD
 1. **Data Ingestion**: Collect GitHub repository data (issues, PRs, commits, discussions)
 2. **Feature Extraction**: Process raw data into actionable sprint metrics
 3. **Retrieval-Augmented Generation (RAG)**: Use ChromaDB vector store to provide context-aware prompts
-4. **Multi-Agent Analysis**: 11 specialized agents analyze different aspects in parallel
+4. **Multi-Agent Analysis**: 10 specialized agent classes orchestrated as 12 LangGraph nodes analyze different aspects in parallel
 5. **Report Generation**: Consolidate findings into sprint health scores, risk assessments, and actionable recommendations
 
 ## Setup

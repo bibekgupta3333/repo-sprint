@@ -5,12 +5,39 @@ Each agent is a production-ready node in the LangGraph orchestration.
 
 import logging
 import json
+import os
 from typing import Optional, Any
 from src.agents.state import OrchestratorState, RiskItem, Recommendation, SprintMetrics, RAGContext
 from src.agents.tools import ToolRegistry
 from src.agents.llm_config import OllamaClient, SYSTEM_PROMPTS
 
 logger = logging.getLogger(__name__)
+
+
+# Minimum cosine-style similarity (1 - distance) of the top retrieved sprint
+# below which agents abstain rather than emit a fluent but unsupported label.
+# Required by docs/ethics_reflection.md to prevent the system from producing
+# confident at-risk explanations on cold-start or low-evidence inputs.
+RAG_MIN_SIMILARITY = float(os.environ.get("CK_RAG_MIN_SIMILARITY", "0.35"))
+
+
+def evidence_is_sufficient(
+    state: OrchestratorState,
+    min_similarity: float = RAG_MIN_SIMILARITY,
+) -> tuple[bool, float]:
+    """Return (sufficient, top_similarity) for the current RAG retrieval.
+
+    Insufficient when no RAG context is attached, no similar sprints were
+    retrieved, or the top similarity is below ``min_similarity``.
+    """
+    rag = getattr(state, "rag_context", None)
+    if rag is None:
+        return False, 0.0
+    sims = rag.similar_sprints or []
+    if not sims:
+        return False, 0.0
+    top = max((float(s.get("similarity", 0) or 0) for s in sims), default=0.0)
+    return top >= min_similarity, top
 
 
 # ============================================================================
@@ -235,6 +262,26 @@ class LLMReasonerAgent:
             self.logger.info("Running LLM analysis...")
             strict_mode = state.eval_mode == "strict"
 
+            # No-evidence abstention: refuse to produce a confident analysis
+            # when retrieval similarity is too low to anchor an explanation.
+            sufficient, top_sim = evidence_is_sufficient(state)
+            if not sufficient:
+                state.sprint_analysis = None
+                state.analysis_source = "abstained"
+                state.llm_reasoning_explanation = (
+                    f"Insufficient retrieval evidence "
+                    f"(top similarity {top_sim:.2f} < {RAG_MIN_SIMILARITY:.2f}); "
+                    f"abstaining instead of emitting an unsupported label."
+                )
+                state.execution_logs.append(
+                    f"[llm_reasoner] abstained (top_similarity={top_sim:.2f})"
+                )
+                self.logger.info(
+                    f"  ⊘ Abstained: top retrieval similarity "
+                    f"{top_sim:.2f} below threshold {RAG_MIN_SIMILARITY:.2f}"
+                )
+                return state
+
             # Build rich RAG context from embedded sprint data
             rag_context = self._build_rag_context(state)
 
@@ -334,6 +381,20 @@ class RiskAssessorAgent:
         try:
             self.logger.info("Assessing risks...")
             strict_mode = state.eval_mode == "strict"
+
+            # No-evidence abstention: do not invent risks when RAG retrieval
+            # produced nothing semantically close to the current sprint.
+            sufficient, top_sim = evidence_is_sufficient(state)
+            if not sufficient:
+                state.risk_source = "abstained"
+                state.execution_logs.append(
+                    f"[risk_assessor] abstained (top_similarity={top_sim:.2f})"
+                )
+                self.logger.info(
+                    f"  ⊘ Abstained: top retrieval similarity "
+                    f"{top_sim:.2f} below threshold {RAG_MIN_SIMILARITY:.2f}"
+                )
+                return state
 
             # Analyze risks using LLM with rich RAG context
             rag_ctx: dict[str, Any] = {"similar_sprints": state.similar_sprint_ids}
