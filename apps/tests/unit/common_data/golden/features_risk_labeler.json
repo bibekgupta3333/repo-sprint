@@ -1,0 +1,59 @@
+{
+ "everything_bad": {
+  "blocker_indicators": [
+   "stalled: 4",
+   "unreviewed: 2"
+  ],
+  "is_at_risk": true,
+  "risk_factors": [
+   "stalled_issues",
+   "low_issue_resolution",
+   "low_pr_merge_rate",
+   "long_open_issues"
+  ],
+  "risk_score": 0.85
+ },
+ "healthy": {
+  "blocker_indicators": [
+   null,
+   null
+  ],
+  "is_at_risk": false,
+  "risk_factors": [],
+  "risk_score": 0.0
+ },
+ "just_at_risk": {
+  "blocker_indicators": [
+   null,
+   null
+  ],
+  "is_at_risk": true,
+  "risk_factors": [
+   "low_issue_resolution",
+   "low_pr_merge_rate"
+  ],
+  "risk_score": 0.4
+ },
+ "no_activity": {
+  "blocker_indicators": [
+   null,
+   null
+  ],
+  "is_at_risk": false,
+  "risk_factors": [
+   "no_activity"
+  ],
+  "risk_score": 0.1
+ },
+ "threshold_edge": {
+  "blocker_indicators": [
+   "stalled: 3",
+   null
+  ],
+  "is_at_risk": false,
+  "risk_factors": [
+   "stalled_issues"
+  ],
+  "risk_score": 0.3
+ }
+}

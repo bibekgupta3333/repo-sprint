@@ -1,0 +1,104 @@
+{
+ "calls": [
+  [
+   "query",
+   {
+    "n_results": 8,
+    "query_texts": [
+     "Sprint analysis for o/r\nSprint: sprint_002\nIssues: 4, PRs: 3, Commits: 9\nResolution rate: 25.00%, Merge rate: 66.67%\nRisk signals: stalled issues: 3, abandoned PRs: 1\nTeam: 4 authors"
+    ],
+    "where": {
+     "$and": [
+      {
+       "type": "sprint_summary"
+      },
+      {
+       "repo_full": "o/r"
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "get",
+   {
+    "limit": 20,
+    "where": {
+     "$and": [
+      {
+       "sprint_id": "sprint_001"
+      },
+      {
+       "repo_full": "o/r"
+      },
+      {
+       "type": {
+        "$ne": "sprint_summary"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "get",
+   {
+    "limit": 20,
+    "where": {
+     "$and": [
+      {
+       "sprint_id": "synthetic_00009"
+      },
+      {
+       "repo_full": "synthetic/repo"
+      },
+      {
+       "type": {
+        "$ne": "sprint_summary"
+       }
+      }
+     ]
+    }
+   }
+  ]
+ ],
+ "out": {
+  "context_text": "## Similar Historical Sprints\n\n### Case 1: sprint_001 (similarity: 0.75)\nRepository: o/r\nRisk score: 0.50, At-risk: True\ndoc 1\n\n### Case 2: synthetic_00009 (similarity: 0.00)\nRepository: synthetic/repo\nRisk score: 0.00, At-risk: False\n(Synthetic scenario)\ndoc 3\n\n### Evidence URLs\n- https://github.com/o/r/issues/7\n- https://github.com/o/r/pull/8\n- https://github.com/o/r/commit/abc",
+  "evidence_citations": [
+   "https://github.com/o/r/issues/7",
+   "https://github.com/o/r/pull/8",
+   "https://github.com/o/r/commit/abc"
+  ],
+  "similar_sprints": [
+   {
+    "content": "doc 1",
+    "is_at_risk": true,
+    "is_synthetic": false,
+    "metadata": {
+     "is_at_risk": true,
+     "repo_full": "o/r",
+     "risk_score": 0.5,
+     "sprint_id": "sprint_001"
+    },
+    "repo": "o/r",
+    "risk_score": 0.5,
+    "similarity": 0.75,
+    "sprint_id": "sprint_001"
+   },
+   {
+    "content": "doc 3",
+    "is_at_risk": false,
+    "is_synthetic": true,
+    "metadata": {
+     "is_synthetic": true,
+     "repo_full": "synthetic/repo",
+     "sprint_id": "synthetic_00009"
+    },
+    "repo": "synthetic/repo",
+    "risk_score": 0,
+    "similarity": 0.0,
+    "sprint_id": "synthetic_00009"
+   }
+  ]
+ }
+}

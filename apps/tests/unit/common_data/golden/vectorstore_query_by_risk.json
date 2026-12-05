@@ -1,0 +1,83 @@
+{
+ "calls": [
+  [
+   "query",
+   {
+    "n_results": 3,
+    "query_texts": [
+     "Sprint risk: stalled issues"
+    ],
+    "where": {
+     "repo_full": "o/r"
+    },
+    "where_document": {
+     "$contains": "stalled"
+    }
+   }
+  ]
+ ],
+ "calls_blank": [
+  [
+   "query",
+   {
+    "n_results": 5,
+    "query_texts": [
+     "Sprint risk:    "
+    ],
+    "where": null,
+    "where_document": null
+   }
+  ]
+ ],
+ "out": [
+  {
+   "content": "doc 0",
+   "id": "id0",
+   "metadata": {
+    "repo_full": "o/r",
+    "risk_score": 0.2,
+    "sprint_id": "sprint_002"
+   },
+   "similarity": 0.9
+  },
+  {
+   "content": "doc 1",
+   "id": "id1",
+   "metadata": {
+    "is_at_risk": true,
+    "repo_full": "o/r",
+    "risk_score": 0.5,
+    "sprint_id": "sprint_001"
+   },
+   "similarity": 0.75
+  },
+  {
+   "content": "doc 2",
+   "id": "id2",
+   "metadata": {
+    "repo_full": "o/r",
+    "sprint_id": "sprint_001"
+   },
+   "similarity": 0.7
+  },
+  {
+   "content": "doc 3",
+   "id": "id3",
+   "metadata": {
+    "is_synthetic": true,
+    "repo_full": "synthetic/repo",
+    "sprint_id": "synthetic_00009"
+   },
+   "similarity": 0.0
+  },
+  {
+   "content": "doc 4",
+   "id": "id4",
+   "metadata": {
+    "repo_full": "o/r",
+    "sprint_id": "sprint_000"
+   },
+   "similarity": 0.0
+  }
+ ]
+}

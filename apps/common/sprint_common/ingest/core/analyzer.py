@@ -1,20 +1,23 @@
-"""Core analyzer module."""
+"""Core analyzer module: summary statistics over a raw ``<owner>_<repo>.json`` file."""
+
+from __future__ import annotations
 
 import json
-from datetime import datetime
-from pathlib import Path
-from typing import Dict
 
 
 class Analyzer:
-    """Analyze raw repository data."""
+    """Analyze raw repository data and print a human-readable summary."""
 
     def __init__(self, repo_file: str):
         """Load repository data."""
         with open(repo_file, encoding="utf-8") as f:
             self.data = json.load(f)
 
-    def repo_info(self) -> Dict:
+    @property
+    def _prs(self) -> list[dict]:
+        return self.data.get("prs", self.data.get("pull_requests", []))
+
+    def repo_info(self) -> dict:
         """Get repository metadata."""
         return {
             "name": f"{self.data['owner']}/{self.data['name']}",
@@ -25,62 +28,49 @@ class Analyzer:
             "description": (self.data.get("description") or "N/A")[:100],
         }
 
-    def issue_stats(self) -> Dict:
+    def issue_stats(self) -> dict:
         """Get issue statistics."""
         issues = self.data["issues"]
-        open_count = sum(1 for i in issues if i["state"] == "open")
-        closed_count = sum(1 for i in issues if i["state"] == "closed")
-
-        return {"total": len(issues), "open": open_count, "closed": closed_count}
-
-    def pr_stats(self) -> Dict:
-        """Get PR statistics."""
-        prs = self.data.get("prs", self.data.get("pull_requests", []))
-        merged_count = sum(1 for p in prs if p["state"] == "merged")
-        open_count = sum(1 for p in prs if p["state"] == "open")
-        closed_count = sum(1 for p in prs if p["state"] == "closed")
-
-        total_additions = sum(p.get("additions", 0) for p in prs)
-        total_deletions = sum(p.get("deletions", 0) for p in prs)
-
         return {
-            "total": len(prs),
-            "merged": merged_count,
-            "open": open_count,
-            "closed": closed_count,
-            "total_additions": total_additions,
-            "total_deletions": total_deletions,
+            "total": len(issues),
+            "open": sum(1 for i in issues if i["state"] == "open"),
+            "closed": sum(1 for i in issues if i["state"] == "closed"),
         }
 
-    def commit_stats(self) -> Dict:
+    def pr_stats(self) -> dict:
+        """Get PR statistics."""
+        prs = self._prs
+        return {
+            "total": len(prs),
+            "merged": sum(1 for p in prs if p["state"] == "merged"),
+            "open": sum(1 for p in prs if p["state"] == "open"),
+            "closed": sum(1 for p in prs if p["state"] == "closed"),
+            "total_additions": sum(p.get("additions", 0) for p in prs),
+            "total_deletions": sum(p.get("deletions", 0) for p in prs),
+        }
+
+    def commit_stats(self) -> dict:
         """Get commit statistics."""
         commits = self.data["commits"]
-        authors = set(c["author"]["login"] for c in commits)
+        authors = {c["author"]["login"] for c in commits}
         return {"total": len(commits), "unique_authors": len(authors)}
 
-    def analyze(self):
+    def analyze(self) -> None:
         """Print full analysis."""
         print(f"\n{'=' * 60}")
         print(f"Repository: {self.data['owner']}/{self.data['name']}")
         print(f"{'=' * 60}")
 
-        repo = self.repo_info()
-        for key, val in repo.items():
+        for key, val in self.repo_info().items():
             print(f"{key:15}: {val}")
 
-        print(f"\nIssues:")
-        issues = self.issue_stats()
-        for key, val in issues.items():
-            print(f"  {key:15}: {val}")
-
-        print(f"\nPull Requests:")
-        prs = self.pr_stats()
-        for key, val in prs.items():
-            print(f"  {key:15}: {val}")
-
-        print(f"\nCommits:")
-        commits = self.commit_stats()
-        for key, val in commits.items():
-            print(f"  {key:15}: {val}")
+        for title, stats in (
+            ("Issues", self.issue_stats()),
+            ("Pull Requests", self.pr_stats()),
+            ("Commits", self.commit_stats()),
+        ):
+            print(f"\n{title}:")
+            for key, val in stats.items():
+                print(f"  {key:15}: {val}")
 
         print(f"\n{'=' * 60}\n")

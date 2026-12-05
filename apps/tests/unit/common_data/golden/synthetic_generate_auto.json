@@ -1,0 +1,53 @@
+{
+ "first": {
+  "metrics": {
+   "abandoned_prs": 0,
+   "author_participation": 0.82,
+   "avg_pr_size": 191,
+   "closed_issues": 1,
+   "code_changes": 3441,
+   "code_concentration": 0.42,
+   "commit_frequency": 1.6154,
+   "days_span": 13,
+   "files_changed": 9,
+   "issue_age_avg": 5.035643534061182,
+   "issue_resolution_rate": 0.38,
+   "language_breakdown": {
+    "CSS": 59,
+    "JSON": 41,
+    "JavaScript": 2454,
+    "Other": 175,
+    "Python": 125,
+    "TypeScript": 546
+   },
+   "long_open_issues": 1,
+   "merged_prs": 16,
+   "pr_age_avg": 6.937140103819571,
+   "pr_merge_rate": 0.9,
+   "stalled_issues": 1,
+   "total_additions": 611,
+   "total_code_changes": 3441,
+   "total_commits": 21,
+   "total_deletions": 214,
+   "total_issues": 3,
+   "total_prs": 18,
+   "unique_authors": 2,
+   "unreviewed_prs": 0
+  },
+  "persona": "high_load_sprint",
+  "repo": "synthetic/repo",
+  "risk_label": {
+   "blocker_indicators": [
+    "stalled: 1",
+    null
+   ],
+   "is_at_risk": false,
+   "risk_factors": [
+    "low_issue_resolution"
+   ],
+   "risk_score": 0.2
+  },
+  "sprint_id": "synthetic_00000"
+ },
+ "sha": "10c549467a1d344aad5e9d21a0d582ff653dc2ffd88c2769ed2b11716fdca03f"
+}

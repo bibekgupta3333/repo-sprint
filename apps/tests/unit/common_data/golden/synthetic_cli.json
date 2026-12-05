@@ -1,0 +1,4 @@
+{
+ "sha": "48a44cf7a725ca34f06089b07254d9b416e3dc389a9e0c474bbfc931c35c8ca5",
+ "stdout": "Generated 15 synthetic sprints\n  Personas: startup\n  At-risk: 1 (6.7%)\n  Persona distribution:\n    commit_first: 7 (46.7%)\n    healthy_flow: 4 (26.7%)\n    pr_bottleneck: 2 (13.3%)\n    quiet_sprint: 1 (6.7%)\n    blocked_issues: 1 (6.7%)\n  Saved to <OUT>\n"
+}

@@ -4,31 +4,47 @@ Combines LocalGitScraper (commits/diffs) with the existing API Scraper
 (issues/PRs) for hybrid ingestion.
 """
 
-import json
-import sys
-from pathlib import Path
-from typing import List, Optional
+from __future__ import annotations
+
+import logging
 
 from sprint_common.ingest.local_git import LocalGitScraper
+from sprint_common.ingest.shared import write_repo_json
 
 from .scraper import Scraper, link_issues_to_pull_requests
+
+logger = logging.getLogger(__name__)
+
+
+def _merge_by_number(primary: list[dict], fallback: list[dict]) -> list[dict]:
+    """``primary`` first, then ``fallback`` items whose number is not in ``primary``."""
+    taken = {item["number"] for item in primary}
+    return primary + [item for item in fallback if item["number"] not in taken]
 
 
 class LocalScraper:
     """Hybrid scraper: local git for commits/diffs, GitHub API for issues/PRs.
 
     Implements the same ``ingest()`` → ``save()`` interface as
-    ``scripts/_core.Scraper`` so the downstream pipeline (Analyzer, Processor,
-    SprintPreprocessor, ChromaFormatter) works without changes.
+    :class:`~sprint_common.ingest.core.scraper.Scraper` so the downstream
+    pipeline (Analyzer, Processor, SprintPreprocessor, ChromaFormatter)
+    works without changes.
     """
 
-    def __init__(self, repo_path: str):
+    def __init__(
+        self,
+        repo_path: str,
+        git: LocalGitScraper | None = None,
+        api: Scraper | None = None,
+    ):
         """
         Args:
             repo_path: Absolute or relative path to the local git clone.
+            git: Optional pre-built local git scraper (defaults to one for ``repo_path``).
+            api: Optional GitHub API scraper used for issues/PRs only.
         """
-        self.git = LocalGitScraper(repo_path)
-        self.api = Scraper()  # used for issues/PRs only
+        self.git = git or LocalGitScraper(repo_path)
+        self.api = api or Scraper()
 
     # ------------------------------------------------------------------ #
     #  Public interface                                                   #
@@ -40,31 +56,28 @@ class LocalScraper:
         repo: str,
         issues_limit: int = 50,
         prs_limit: int = 50,
-        commits_limit: Optional[int] = None,
-        commit_since: Optional[str] = None,
-        commit_until: Optional[str] = None,
+        commits_limit: int | None = None,
+        commit_since: str | None = None,
+        commit_until: str | None = None,
         fetch_diffs: bool = False,
         offline: bool = False,
         verbose: bool = True,
         skip_local_prs: bool = False,
         skip_local_issues: bool = False,
-    ) -> Optional[dict]:
+    ) -> dict | None:
         """Ingest repository data using hybrid local + API approach.
 
         - **Commits & diffs** come from the local git clone (no rate limit).
         - **Issues & PRs** come from the GitHub API (low call volume).
 
         When ``offline=True``, the API is skipped entirely and issues/PRs
-        are set to empty lists.
+        come only from commit trailers.
 
         Returns the same ``RepoData`` dict schema as ``Scraper.ingest()``.
         """
         if verbose:
             mode = "offline" if offline else "hybrid (local commits + API issues/PRs)"
             print(f"\nIngesting {owner}/{repo} in {mode} mode ...")
-
-        # ----- Local: commits & diffs --------------------------------- #
-        if verbose:
             print("\n--- Local Git: Commits & Diffs ---")
 
         local_data = self.git.scrape(
@@ -78,61 +91,26 @@ class LocalScraper:
             skip_local_prs=skip_local_prs,
             skip_local_issues=skip_local_issues,
         )
-
         if not local_data:
-            print("ERROR: Failed to extract local git data")
+            logger.error("Failed to extract local git data")
             return None
 
-        # ----- API: Issues & PRs -------------------------------------- #
         # local_data already contains PRs/issues from commit trailers
         local_issues = local_data.get("issues", [])
         local_prs = local_data.get("prs", [])
-        issues: List[dict] = local_issues
-        prs: List[dict] = local_prs
 
-        if not offline:
-            if verbose:
-                print("\n--- GitHub API: Issues & PRs (batch fetch) ---")
-
-            try:
-                api_issues, api_prs = self.api.get_issues_and_prs(
-                    owner,
-                    repo,
-                    issues_limit=issues_limit,
-                    prs_limit=prs_limit,
-                )
-                if verbose:
-                    print(f"  API issues fetched: {len(api_issues)}")
-                    print(f"  API PRs fetched: {len(api_prs)}")
-
-                # Merge: API issues take priority, local fill gaps
-                api_issue_nums = {i["number"] for i in api_issues}
-                issues = api_issues + [i for i in local_issues if i["number"] not in api_issue_nums]
-
-                # Merge: API PRs take priority, local fill gaps
-                api_pr_nums = {p["number"] for p in api_prs}
-                prs = api_prs + [p for p in local_prs if p["number"] not in api_pr_nums]
-            except Exception as e:
-                print(f"  Warning: Could not fetch issues/PRs via API: {e}")
-                print(
-                    f"  Using {len(local_issues)} issues, {len(local_prs)} PRs from commit trailers"
-                )
-
-            # Link issues to PRs using closing keywords
-            link_issues_to_pull_requests(issues, prs)
-
-            # Ensure PR sub-fields expected by downstream
-            for pr in prs:
-                pr.setdefault("commits", [])
-                pr.setdefault("file_diffs", [])
-        else:
+        if offline:
+            issues, prs = local_issues, local_prs
             if verbose:
                 print(
                     f"\n--- Offline mode: {len(local_prs)} PRs/CLs, "
                     f"{len(local_issues)} issues from commit trailers ---"
                 )
+        else:
+            issues, prs = self._merge_api_issues_and_prs(
+                owner, repo, local_issues, local_prs, issues_limit, prs_limit, verbose
+            )
 
-        # ----- Merge into unified RepoData schema --------------------- #
         result = {
             "owner": owner,
             "name": repo,
@@ -153,14 +131,55 @@ class LocalScraper:
                 f"{len(result['issues'])} issues, {len(result['prs'])} PRs, "
                 f"{len(result['commit_diffs'])} diffs"
             )
-
         return result
 
     def save(self, repo_data: dict, output_dir: str = "data/raw") -> str:
-        """Save ingested data to JSON — same as ``Scraper.save()``."""
-        Path(output_dir).mkdir(parents=True, exist_ok=True)
-        filename = f"{output_dir}/{repo_data['owner']}_{repo_data['name']}.json"
-        with open(filename, "w", encoding="utf-8") as f:
-            json.dump(repo_data, f, indent=2)
+        """Save ingested data to JSON — same file layout as ``Scraper.save()``."""
+        filename = write_repo_json(repo_data, output_dir)
         print(f"  Saved to {filename}")
         return filename
+
+    # ------------------------------------------------------------------ #
+    #  Helpers                                                            #
+    # ------------------------------------------------------------------ #
+
+    def _merge_api_issues_and_prs(
+        self,
+        owner: str,
+        repo: str,
+        local_issues: list[dict],
+        local_prs: list[dict],
+        issues_limit: int,
+        prs_limit: int,
+        verbose: bool,
+    ) -> tuple[list[dict], list[dict]]:
+        """Fetch issues/PRs from the API (API wins, local fills gaps) and link them."""
+        if verbose:
+            print("\n--- GitHub API: Issues & PRs (batch fetch) ---")
+
+        issues, prs = local_issues, local_prs
+        try:
+            api_issues, api_prs = self.api.get_issues_and_prs(
+                owner, repo, issues_limit=issues_limit, prs_limit=prs_limit
+            )
+            if verbose:
+                print(f"  API issues fetched: {len(api_issues)}")
+                print(f"  API PRs fetched: {len(api_prs)}")
+            issues = _merge_by_number(api_issues, local_issues)
+            prs = _merge_by_number(api_prs, local_prs)
+        except Exception as e:
+            logger.warning(
+                "Could not fetch issues/PRs via API: %s. Using %d issues, %d PRs "
+                "from commit trailers",
+                e,
+                len(local_issues),
+                len(local_prs),
+            )
+
+        link_issues_to_pull_requests(issues, prs)
+
+        # Ensure PR sub-fields expected by downstream
+        for pr in prs:
+            pr.setdefault("commits", [])
+            pr.setdefault("file_diffs", [])
+        return issues, prs

@@ -1,0 +1,23 @@
+{
+  "info_ssh": {
+    "owner": "o",
+    "name": "r",
+    "url": "https://github.com/acme/widget",
+    "stars": 0,
+    "forks": 0,
+    "language": "Assembly",
+    "description": ""
+  },
+  "contributors": [
+    {
+      "commits": 2,
+      "name": "Alice Smith",
+      "email": "alice@example.com"
+    },
+    {
+      "commits": 2,
+      "name": "Bob Jones",
+      "email": "bob@example.com"
+    }
+  ]
+}

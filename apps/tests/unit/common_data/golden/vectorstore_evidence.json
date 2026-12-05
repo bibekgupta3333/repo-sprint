@@ -1,0 +1,48 @@
+{
+ "calls": [
+  [
+   "get",
+   {
+    "limit": 100,
+    "where": {
+     "$and": [
+      {
+       "repo_full": "o/r"
+      },
+      {
+       "sprint_id": "sprint_001"
+      }
+     ]
+    }
+   }
+  ]
+ ],
+ "out": {
+  "commits": [
+   {
+    "author": "al",
+    "content_preview": "commit msg",
+    "sha": "abc",
+    "url": "https://github.com/o/r/commit/abc"
+   }
+  ],
+  "issues": [
+   {
+    "content_preview": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "number": 5,
+    "state": "open",
+    "url": "https://github.com/o/r/issues/5"
+   }
+  ],
+  "prs": [
+   {
+    "additions": 3,
+    "content_preview": "",
+    "deletions": 0,
+    "number": 6,
+    "state": "closed",
+    "url": "https://u/pr"
+   }
+  ]
+ }
+}

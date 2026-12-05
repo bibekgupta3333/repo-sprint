@@ -1,0 +1,117 @@
+{
+  "repo": "o/r",
+  "metadata": {
+    "stars": 5,
+    "forks": 2,
+    "language": "Go",
+    "description": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "issues": [
+    {
+      "repo": "o/r",
+      "type": "issue",
+      "number": 1,
+      "title": "a",
+      "state": "closed",
+      "author": "u1",
+      "labels": [
+        "bug"
+      ],
+      "created_at": "2026-01-01T00:00:00Z",
+      "days_open": 3,
+      "has_body": true,
+      "url": "i1"
+    },
+    {
+      "repo": "o/r",
+      "type": "issue",
+      "number": 2,
+      "title": "b",
+      "state": "open",
+      "author": "u2",
+      "labels": [],
+      "created_at": "2026-01-02T00:00:00Z",
+      "days_open": "<now-dependent>",
+      "has_body": false,
+      "url": "i2"
+    }
+  ],
+  "prs": [
+    {
+      "repo": "o/r",
+      "type": "pr",
+      "number": 3,
+      "title": "p",
+      "state": "merged",
+      "author": "u1",
+      "labels": [],
+      "created_at": "2026-01-02T00:00:00Z",
+      "days_open": 7,
+      "additions": 10,
+      "deletions": 4,
+      "has_body": true,
+      "url": "p3"
+    },
+    {
+      "repo": "o/r",
+      "type": "pr",
+      "number": 4,
+      "title": "q",
+      "state": "closed",
+      "author": "u3",
+      "labels": [
+        "x"
+      ],
+      "created_at": "2026-01-03T00:00:00Z",
+      "days_open": 0,
+      "additions": 1,
+      "deletions": 0,
+      "has_body": false,
+      "url": "p4"
+    }
+  ],
+  "timeline": {
+    "2026-01-01": {
+      "issues": 1,
+      "prs": 0,
+      "commits": 0
+    },
+    "2026-01-02": {
+      "issues": 1,
+      "prs": 1,
+      "commits": 1
+    },
+    "2026-01-03": {
+      "issues": 0,
+      "prs": 1,
+      "commits": 0
+    },
+    "2026-01-05": {
+      "issues": 0,
+      "prs": 0,
+      "commits": 1
+    }
+  },
+  "contributors": {
+    "u1": {
+      "issues": 1,
+      "prs": 1,
+      "commits": 1
+    },
+    "u2": {
+      "issues": 1,
+      "prs": 0,
+      "commits": 0
+    },
+    "u3": {
+      "issues": 0,
+      "prs": 1,
+      "commits": 0
+    },
+    "u4": {
+      "issues": 0,
+      "prs": 0,
+      "commits": 1
+    }
+  }
+}

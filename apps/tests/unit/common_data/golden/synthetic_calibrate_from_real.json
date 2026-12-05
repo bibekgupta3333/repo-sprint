@@ -1,0 +1,319 @@
+{
+ "at_risk_count": 5,
+ "at_risk_pct": 20.8,
+ "distributions": {
+  "avg_pr_size": {
+   "max": 885,
+   "mean": 218.875,
+   "median": 169,
+   "min": 41,
+   "p10": 50,
+   "p25": 97,
+   "p75": 298,
+   "p90": 431
+  },
+  "code_concentration": {
+   "max": 0.78,
+   "mean": 0.53,
+   "median": 0.54,
+   "min": 0.3,
+   "p10": 0.3,
+   "p25": 0.42,
+   "p75": 0.66,
+   "p90": 0.78
+  },
+  "commit_frequency": {
+   "max": 2.0,
+   "mean": 1.1185916666666667,
+   "median": 1.1538,
+   "min": 0.3077,
+   "p10": 0.3846,
+   "p25": 0.6923,
+   "p75": 1.6154,
+   "p90": 1.8462
+  },
+  "files_changed": {
+   "max": 10,
+   "mean": 5.625,
+   "median": 6,
+   "min": 2,
+   "p10": 2,
+   "p25": 4,
+   "p75": 8,
+   "p90": 9
+  },
+  "issue_resolution_rate": {
+   "max": 1.0,
+   "mean": 0.6766666666666666,
+   "median": 0.74,
+   "min": 0.2,
+   "p10": 0.29,
+   "p25": 0.47,
+   "p75": 1.0,
+   "p90": 1.0
+  },
+  "pr_merge_rate": {
+   "max": 0.9,
+   "mean": 0.65,
+   "median": 0.7,
+   "min": 0.4,
+   "p10": 0.4,
+   "p25": 0.5,
+   "p75": 0.8,
+   "p90": 0.9
+  },
+  "stalled_issues": {
+   "max": 3,
+   "mean": 1.5,
+   "median": 2,
+   "min": 0,
+   "p10": 0,
+   "p25": 1,
+   "p75": 3,
+   "p90": 3
+  },
+  "total_additions": {
+   "max": 3351,
+   "mean": 1775.5,
+   "median": 1844,
+   "min": 200,
+   "p10": 474,
+   "p25": 1022,
+   "p75": 2666,
+   "p90": 3077
+  },
+  "total_code_changes": {
+   "max": 3449,
+   "mean": 1471.0,
+   "median": 1531,
+   "min": 0,
+   "p10": 0,
+   "p25": 406,
+   "p75": 2656,
+   "p90": 3117
+  },
+  "total_commits": {
+   "max": 26,
+   "mean": 14.541666666666666,
+   "median": 15,
+   "min": 4,
+   "p10": 5,
+   "p25": 9,
+   "p75": 21,
+   "p90": 24
+  },
+  "total_deletions": {
+   "max": 214,
+   "mean": 119.75,
+   "median": 127,
+   "min": 40,
+   "p10": 40,
+   "p25": 69,
+   "p75": 185,
+   "p90": 214
+  },
+  "total_issues": {
+   "max": 10,
+   "mean": 4.708333333333333,
+   "median": 5,
+   "min": 0,
+   "p10": 0,
+   "p25": 2,
+   "p75": 8,
+   "p90": 9
+  },
+  "total_prs": {
+   "max": 19,
+   "mean": 10.916666666666666,
+   "median": 11,
+   "min": 3,
+   "p10": 4,
+   "p25": 7,
+   "p75": 16,
+   "p90": 18
+  },
+  "unique_authors": {
+   "max": 6,
+   "mean": 3.5,
+   "median": 4,
+   "min": 1,
+   "p10": 1,
+   "p25": 2,
+   "p75": 5,
+   "p90": 6
+  },
+  "unreviewed_prs": {
+   "max": 4,
+   "mean": 0.5833333333333334,
+   "median": 0,
+   "min": 0,
+   "p10": 0,
+   "p25": 0,
+   "p75": 1,
+   "p90": 3
+  }
+ },
+ "files": [
+  "acme_widgets_sprints.json"
+ ],
+ "per_repo": {
+  "acme_widgets_sprints.json": {
+   "at_risk_count": 5,
+   "at_risk_pct": 20.8,
+   "distributions": {
+    "avg_pr_size": {
+     "max": 885,
+     "mean": 218.875,
+     "median": 169,
+     "min": 41,
+     "p10": 50,
+     "p25": 97,
+     "p75": 298,
+     "p90": 431
+    },
+    "code_concentration": {
+     "max": 0.78,
+     "mean": 0.53,
+     "median": 0.54,
+     "min": 0.3,
+     "p10": 0.3,
+     "p25": 0.42,
+     "p75": 0.66,
+     "p90": 0.78
+    },
+    "commit_frequency": {
+     "max": 2.0,
+     "mean": 1.1185916666666667,
+     "median": 1.1538,
+     "min": 0.3077,
+     "p10": 0.3846,
+     "p25": 0.6923,
+     "p75": 1.6154,
+     "p90": 1.8462
+    },
+    "files_changed": {
+     "max": 10,
+     "mean": 5.625,
+     "median": 6,
+     "min": 2,
+     "p10": 2,
+     "p25": 4,
+     "p75": 8,
+     "p90": 9
+    },
+    "issue_resolution_rate": {
+     "max": 1.0,
+     "mean": 0.6766666666666666,
+     "median": 0.74,
+     "min": 0.2,
+     "p10": 0.29,
+     "p25": 0.47,
+     "p75": 1.0,
+     "p90": 1.0
+    },
+    "pr_merge_rate": {
+     "max": 0.9,
+     "mean": 0.65,
+     "median": 0.7,
+     "min": 0.4,
+     "p10": 0.4,
+     "p25": 0.5,
+     "p75": 0.8,
+     "p90": 0.9
+    },
+    "stalled_issues": {
+     "max": 3,
+     "mean": 1.5,
+     "median": 2,
+     "min": 0,
+     "p10": 0,
+     "p25": 1,
+     "p75": 3,
+     "p90": 3
+    },
+    "total_additions": {
+     "max": 3351,
+     "mean": 1775.5,
+     "median": 1844,
+     "min": 200,
+     "p10": 474,
+     "p25": 1022,
+     "p75": 2666,
+     "p90": 3077
+    },
+    "total_code_changes": {
+     "max": 3449,
+     "mean": 1471.0,
+     "median": 1531,
+     "min": 0,
+     "p10": 0,
+     "p25": 406,
+     "p75": 2656,
+     "p90": 3117
+    },
+    "total_commits": {
+     "max": 26,
+     "mean": 14.541666666666666,
+     "median": 15,
+     "min": 4,
+     "p10": 5,
+     "p25": 9,
+     "p75": 21,
+     "p90": 24
+    },
+    "total_deletions": {
+     "max": 214,
+     "mean": 119.75,
+     "median": 127,
+     "min": 40,
+     "p10": 40,
+     "p25": 69,
+     "p75": 185,
+     "p90": 214
+    },
+    "total_issues": {
+     "max": 10,
+     "mean": 4.708333333333333,
+     "median": 5,
+     "min": 0,
+     "p10": 0,
+     "p25": 2,
+     "p75": 8,
+     "p90": 9
+    },
+    "total_prs": {
+     "max": 19,
+     "mean": 10.916666666666666,
+     "median": 11,
+     "min": 3,
+     "p10": 4,
+     "p25": 7,
+     "p75": 16,
+     "p90": 18
+    },
+    "unique_authors": {
+     "max": 6,
+     "mean": 3.5,
+     "median": 4,
+     "min": 1,
+     "p10": 1,
+     "p25": 2,
+     "p75": 5,
+     "p90": 6
+    },
+    "unreviewed_prs": {
+     "max": 4,
+     "mean": 0.5833333333333334,
+     "median": 0,
+     "min": 0,
+     "p10": 0,
+     "p25": 0,
+     "p75": 1,
+     "p90": 3
+    }
+   },
+   "total_sprints": 24
+  }
+ },
+ "total_sprints": 24
+}

@@ -1,0 +1,134 @@
+{
+  "author_none": {
+    "login": "unknown",
+    "url": ""
+  },
+  "author_empty": {
+    "login": "unknown",
+    "url": ""
+  },
+  "author": {
+    "login": "a",
+    "url": "u"
+  },
+  "issue": {
+    "number": 3,
+    "title": "Item 3",
+    "state": "closed",
+    "created_at": "2026-01-02T00:00:00Z",
+    "updated_at": "2026-01-02T01:00:00Z",
+    "closed_at": "2026-01-02T02:00:00+00:00",
+    "author": {
+      "login": "user0",
+      "url": "https://x"
+    },
+    "url": "https://github.com/o/r/issues/3",
+    "labels": [],
+    "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "related_prs": []
+  },
+  "issue_open_no_body": {
+    "number": 4,
+    "title": "Item 4",
+    "state": "open",
+    "created_at": "2026-01-02T00:00:00Z",
+    "updated_at": "2026-01-02T01:00:00Z",
+    "closed_at": null,
+    "author": {
+      "login": "user1",
+      "url": "https://x"
+    },
+    "url": "https://github.com/o/r/issues/4",
+    "labels": [
+      "bug"
+    ],
+    "body": null,
+    "related_prs": []
+  },
+  "pr": {
+    "number": 9,
+    "title": "PR 9",
+    "state": "closed",
+    "created_at": "2026-01-03T00:00:00Z",
+    "updated_at": "2026-01-03T03:00:00Z",
+    "merged_at": "2026-01-03T04:00:00Z",
+    "closed_at": "2026-01-03T04:00:00Z",
+    "author": {
+      "login": "dev",
+      "url": "https://dev"
+    },
+    "url": "https://github.com/o/r/pull/9",
+    "labels": [
+      "feat"
+    ],
+    "body": "Fixes #8",
+    "additions": 90,
+    "deletions": 9,
+    "commits": [],
+    "file_diffs": []
+  },
+  "pr_no_body": {
+    "number": 10,
+    "title": "PR 10",
+    "state": "closed",
+    "created_at": "2026-01-03T00:00:00Z",
+    "updated_at": "2026-01-03T03:00:00Z",
+    "merged_at": null,
+    "closed_at": "2026-01-03T04:00:00Z",
+    "author": {
+      "login": "dev",
+      "url": "https://dev"
+    },
+    "url": "https://github.com/o/r/pull/10",
+    "labels": [
+      "feat"
+    ],
+    "body": null,
+    "additions": 100,
+    "deletions": 10,
+    "commits": [],
+    "file_diffs": []
+  },
+  "pr_from_issue": {
+    "number": 11,
+    "title": "Item 11",
+    "state": "closed",
+    "created_at": "2026-01-04T00:00:00Z",
+    "updated_at": "2026-01-04T01:00:00Z",
+    "merged_at": "2026-01-05T00:00:00Z",
+    "closed_at": "2026-01-04T02:00:00Z",
+    "author": {
+      "login": "user2",
+      "url": "https://x"
+    },
+    "url": "https://github.com/o/r/issues/11",
+    "labels": [],
+    "body": "Body of 11",
+    "additions": 0,
+    "deletions": 0,
+    "commits": [],
+    "file_diffs": []
+  },
+  "commit": {
+    "sha": "abcdef1",
+    "sha_full": "abcdef1234567",
+    "message": "Subj",
+    "author": {
+      "login": "dev",
+      "url": "https://dev"
+    },
+    "created_at": "2026-01-06T00:00:00Z",
+    "url": "https://github.com/o/r/commit/abcdef1234567"
+  },
+  "commit_no_sha": {
+    "sha": "",
+    "sha_full": "",
+    "message": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+    "author": {
+      "login": "dev",
+      "url": "https://dev"
+    },
+    "created_at": "2026-01-06T00:00:00Z",
+    "url": "https://github.com/o/r/commit/"
+  }
+}

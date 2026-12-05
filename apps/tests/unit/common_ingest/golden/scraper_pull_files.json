@@ -1,0 +1,69 @@
+{
+  "files": [
+    {
+      "filename": "a.py",
+      "status": "added",
+      "additions": 3,
+      "deletions": 1,
+      "changes": 4,
+      "patch": "@@"
+    },
+    {
+      "filename": "b.bin",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "changes": 0,
+      "patch": ""
+    },
+    {
+      "filename": "c.md",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "changes": 99,
+      "patch": ""
+    }
+  ],
+  "calls": [
+    [
+      "https://api.github.com/repos/o/r/pulls/5/commits",
+      [
+        [
+          "per_page",
+          100
+        ],
+        [
+          "page",
+          1
+        ]
+      ]
+    ],
+    [
+      "https://api.github.com/repos/o/r/pulls/5/commits",
+      [
+        [
+          "per_page",
+          100
+        ],
+        [
+          "page",
+          2
+        ]
+      ]
+    ],
+    [
+      "https://api.github.com/repos/o/r/pulls/5/files",
+      [
+        [
+          "per_page",
+          100
+        ],
+        [
+          "page",
+          1
+        ]
+      ]
+    ]
+  ]
+}
