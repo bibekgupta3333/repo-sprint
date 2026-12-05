@@ -1,0 +1,17 @@
+
+Usage: python -m sprint_cli.analyze_data [options]
+
+Description:
+  Analyze downloaded GitHub repository data and show statistics
+
+Options:
+  --help          Show this help message and exit
+  --dir DIR       Data directory (default: data/raw)
+
+Output:
+  Console output with statistics for each repository
+
+Example:
+  python -m sprint_cli.analyze_data
+  python -m sprint_cli.analyze_data --dir data/raw
+    

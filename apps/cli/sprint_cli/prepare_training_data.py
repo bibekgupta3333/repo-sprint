@@ -11,22 +11,24 @@ Supports multiple experimental configurations for ablation:
   - custom:    user-specified ratio
 
 Usage:
-    python scripts/prepare_training_data.py
-    python scripts/prepare_training_data.py --real data/golang_go_sprints.json --synthetic 5000
-    python scripts/prepare_training_data.py --config h3
-    python scripts/prepare_training_data.py --config baseline
+    python -m sprint_cli.prepare_training_data
+    python -m sprint_cli.prepare_training_data --real data/golang_go_sprints.json --synthetic 5000
+    python -m sprint_cli.prepare_training_data --config h3
+    python -m sprint_cli.prepare_training_data --config baseline
 """
+
+from __future__ import annotations
 
 import argparse
 import glob
 import json
 import os
 import random
-import sys
 from collections import Counter
 from pathlib import Path
 
 from sprint_common.data.synthetic_generator import SyntheticSprintGenerator
+from sprint_common.paths import DATA_DIR
 
 # ------------------------------------------------------------------ #
 #  Core pipeline                                                      #
@@ -42,8 +44,7 @@ def load_real_sprints(path: str) -> list[dict]:
       - A specific file path
     """
     if path == "all":
-        data_dir = os.path.join(os.path.dirname(__file__), "..", "data")
-        files = sorted(glob.glob(os.path.join(data_dir, "*_sprints.json")))
+        files = sorted(glob.glob(os.path.join(str(DATA_DIR), "*_sprints.json")))
         # Exclude synthetic sprint files
         files = [f for f in files if "synthetic" not in os.path.basename(f)]
         if not files:
@@ -192,7 +193,7 @@ def print_split_report(
     val: list,
     test: list,
     ks_results: dict | None = None,
-):
+) -> None:
     """Print summary of a dataset split."""
     total = len(train) + len(val) + len(test)
     print(f"\n{'=' * 60}")
@@ -225,7 +226,7 @@ def print_split_report(
             print(f"    {flag} {key:<28s} KS={res['ks_statistic']:.3f}  p={res['p_value']:.4f}")
 
 
-def save_split(output_dir: str, name: str, train, val, test):
+def save_split(output_dir: str, name: str, train: list, val: list, test: list) -> None:
     """Save train/val/test to JSON files."""
     Path(output_dir).mkdir(parents=True, exist_ok=True)
     for split_name, data in [
@@ -291,7 +292,7 @@ def build_syn_only(
     """Config: 100% synthetic train, real-only test."""
     _, real_val, real_test = stratified_split(real, 0.70, 0.15)
 
-    syn_train, syn_val_extra, _ = stratified_split(
+    syn_train, _syn_val_extra, _ = stratified_split(
         synthetic,
         0.85,
         0.15,
@@ -301,104 +302,128 @@ def build_syn_only(
 
 
 # ------------------------------------------------------------------ #
-#  CLI                                                                 #
+#  Runner + CLI                                                        #
 # ------------------------------------------------------------------ #
 
+CONFIG_BUILDERS = ("baseline", "h3", "syn_only")
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="Prepare augmented training dataset",
-    )
-    parser.add_argument(
-        "--real",
-        default="all",
-        help=("Path to real sprints JSON, or 'all' to auto-discover *_sprints.json in data/"),
-    )
-    parser.add_argument(
-        "--synthetic-path",
-        default="data/synthetic_sprints.json",
-        help="Path to existing synthetic sprints (or generate if absent)",
-    )
-    parser.add_argument(
-        "--synthetic-count",
-        type=int,
-        default=5000,
-        help="Number of synthetic sprints to generate if no file exists",
-    )
-    parser.add_argument(
-        "--personas",
-        default="auto",
-        choices=["large_oss", "startup", "all", "auto"],
-        help="Persona set for generation (auto = calibrate from real data)",
-    )
-    parser.add_argument(
-        "--config",
-        default="all",
-        choices=["baseline", "h3", "syn_only", "all"],
-        help="Experimental config to build",
-    )
-    parser.add_argument(
-        "--syn-ratio",
-        type=float,
-        default=0.70,
-        help="Synthetic ratio for H3 config (default: 0.70)",
-    )
-    parser.add_argument(
-        "--output",
-        default="data/training",
-        help="Output directory",
-    )
-    parser.add_argument(
-        "--seed",
-        type=int,
-        default=42,
-        help="Random seed",
-    )
-    args = parser.parse_args()
 
-    random.seed(args.seed)
+class TrainingDataPreparer:
+    """Load real + synthetic sprints, run the KS realism check and write each
+    experimental split (baseline / h3 / syn_only) to ``output_dir``.
 
-    # Load data
-    print("Loading data ...")
-    real = load_real_sprints(args.real)
-    print(f"  Real: {len(real)} sprints (at-risk: {sum(1 for e in real if e['label'] == 1)})")
+    Uses the module-level ``random`` state, seeded once in :meth:`run`, so the
+    splits are identical to the original script for a given ``--seed``.
+    """
 
-    synthetic = load_or_generate_synthetic(
-        args.synthetic_path,
-        args.synthetic_count,
-        args.personas,
-        args.seed,
-    )
-    print(
-        f"  Synthetic: {len(synthetic)} sprints "
-        f"(at-risk: {sum(1 for e in synthetic if e['label'] == 1)})"
-    )
+    def __init__(self, args: argparse.Namespace) -> None:
+        self.args = args
 
-    # KS realism test
-    ks = ks_test_realism(real, synthetic)
+    def run(self) -> None:
+        args = self.args
+        random.seed(args.seed)
+        real, synthetic = self._load()
+        ks = ks_test_realism(real, synthetic)
 
-    # Build configs
-    configs_to_build = ["baseline", "h3", "syn_only"] if args.config == "all" else [args.config]
+        configs = list(CONFIG_BUILDERS) if args.config == "all" else [args.config]
+        for config_name in configs:
+            train, val, test = self._build(config_name, real, synthetic)
+            print_split_report(config_name, train, val, test, ks if config_name == "h3" else None)
+            save_split(args.output, config_name, train, val, test)
 
-    for config_name in configs_to_build:
+        print(f"\n✅ Training data prepared in {args.output}/")
+
+    def _load(self) -> tuple[list[dict], list[dict]]:
+        args = self.args
+        print("Loading data ...")
+        real = load_real_sprints(args.real)
+        print(f"  Real: {len(real)} sprints (at-risk: {sum(1 for e in real if e['label'] == 1)})")
+
+        synthetic = load_or_generate_synthetic(
+            args.synthetic_path,
+            args.synthetic_count,
+            args.personas,
+            args.seed,
+        )
+        print(
+            f"  Synthetic: {len(synthetic)} sprints "
+            f"(at-risk: {sum(1 for e in synthetic if e['label'] == 1)})"
+        )
+        return real, synthetic
+
+    def _build(self, config_name: str, real: list, synthetic: list) -> tuple[list, list, list]:
         if config_name == "baseline":
-            train, val, test = build_baseline(real)
-        elif config_name == "h3":
-            train, val, test = build_h3(
-                real,
-                synthetic,
-                syn_ratio=args.syn_ratio,
-            )
-        elif config_name == "syn_only":
-            train, val, test = build_syn_only(real, synthetic)
-        else:
-            continue
+            return build_baseline(real)
+        if config_name == "h3":
+            return build_h3(real, synthetic, syn_ratio=self.args.syn_ratio)
+        return build_syn_only(real, synthetic)
 
-        print_split_report(config_name, train, val, test, ks if config_name == "h3" else None)
-        save_split(args.output, config_name, train, val, test)
 
-    print(f"\n✅ Training data prepared in {args.output}/")
+class PrepareTrainingDataCommand:
+    """``prepare_training_data``: build train/val/test splits for the H3 ablation."""
+
+    @staticmethod
+    def build_parser() -> argparse.ArgumentParser:
+        parser = argparse.ArgumentParser(
+            description="Prepare augmented training dataset",
+        )
+        parser.add_argument(
+            "--real",
+            default="all",
+            help=("Path to real sprints JSON, or 'all' to auto-discover *_sprints.json in data/"),
+        )
+        parser.add_argument(
+            "--synthetic-path",
+            default="data/synthetic_sprints.json",
+            help="Path to existing synthetic sprints (or generate if absent)",
+        )
+        parser.add_argument(
+            "--synthetic-count",
+            type=int,
+            default=5000,
+            help="Number of synthetic sprints to generate if no file exists",
+        )
+        parser.add_argument(
+            "--personas",
+            default="auto",
+            choices=["large_oss", "startup", "all", "auto"],
+            help="Persona set for generation (auto = calibrate from real data)",
+        )
+        parser.add_argument(
+            "--config",
+            default="all",
+            choices=["baseline", "h3", "syn_only", "all"],
+            help="Experimental config to build",
+        )
+        parser.add_argument(
+            "--syn-ratio",
+            type=float,
+            default=0.70,
+            help="Synthetic ratio for H3 config (default: 0.70)",
+        )
+        parser.add_argument(
+            "--output",
+            default="data/training",
+            help="Output directory",
+        )
+        parser.add_argument(
+            "--seed",
+            type=int,
+            default=42,
+            help="Random seed",
+        )
+        return parser
+
+    def run(self, args: argparse.Namespace) -> int:
+        TrainingDataPreparer(args).run()
+        return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Entry point for ``python -m sprint_cli.prepare_training_data``."""
+    command = PrepareTrainingDataCommand()
+    return command.run(command.build_parser().parse_args(argv))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

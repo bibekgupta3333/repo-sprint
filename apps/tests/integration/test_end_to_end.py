@@ -2,19 +2,26 @@
 """
 End-to-end workflow test for deep agent framework.
 Tests full execution pipeline with mock GitHub data.
+
+Needs a running Ollama server, so it is marked ``integration`` and skipped by
+the default ``pytest`` run (``-m 'not integration'``). Run it with
+``pytest -m integration apps/tests/integration`` or ``python apps/tests/integration/test_end_to_end.py``.
 """
 
-import json
 import logging
+import sys
 from datetime import datetime, timedelta
 
-from sprint_agents.llm_config import OllamaClient
+import pytest
+
 from sprint_agents.orchestrator import MasterOrchestrator
 from sprint_agents.state import GitHubIssue, OrchestratorState
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(levelname)-8s | %(name)s | %(message)s")
 logger = logging.getLogger(__name__)
+
+pytestmark = pytest.mark.integration
 
 
 def create_mock_state() -> OrchestratorState:
@@ -68,8 +75,8 @@ def create_mock_state() -> OrchestratorState:
     return state
 
 
-def test_orchestrator_invocation():
-    """Test full orchestrator invocation with mock data."""
+def run_orchestrator_invocation() -> bool:
+    """Run the full orchestrator on mock data; return True when every smoke check passes."""
 
     logger.info("=" * 70)
     logger.info("END-TO-END WORKFLOW TEST")
@@ -157,6 +164,10 @@ def test_orchestrator_invocation():
         return False
 
 
+def test_orchestrator_invocation():
+    """Test full orchestrator invocation with mock data."""
+    assert run_orchestrator_invocation()
+
+
 if __name__ == "__main__":
-    success = test_orchestrator_invocation()
-    exit(0 if success else 1)
+    sys.exit(0 if run_orchestrator_invocation() else 1)

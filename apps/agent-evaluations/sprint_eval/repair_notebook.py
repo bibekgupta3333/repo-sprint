@@ -1,10 +1,17 @@
-"""Repair cells 15 and 24 of final_experiment.ipynb."""
+"""Repair cells 15, 17, 18 and 24 of final_experiment.ipynb.
+
+Run with ``python -m sprint_eval.repair_notebook``. The replaced cells have
+their outputs and execution counts cleared.
+"""
+
+from __future__ import annotations
 
 import json
-import pathlib
+from pathlib import Path
 
-NB = pathlib.Path("notebooks/final_experiment.ipynb")
-nb = json.loads(NB.read_text())
+from sprint_common.paths import PROJECT_ROOT
+
+NB = PROJECT_ROOT / "apps/agent-evaluations/notebooks/final_experiment.ipynb"
 
 CELL15 = """from sprint_agents.state import OrchestratorState, GitHubIssue
 from sprint_agents.orchestrator import MasterOrchestrator
@@ -210,11 +217,36 @@ plt.savefig(OUT / "results_barplot.png", dpi=120)
 plt.show()
 """
 
-overrides = {15: CELL15, 17: CELL17, 18: CELL18, 24: CELL24}
-for idx, src in overrides.items():
-    nb["cells"][idx]["source"] = src.splitlines(keepends=True)
-    nb["cells"][idx]["outputs"] = []
-    nb["cells"][idx]["execution_count"] = None
+OVERRIDES = {15: CELL15, 17: CELL17, 18: CELL18, 24: CELL24}
 
-NB.write_text(json.dumps(nb, indent=1))
-print("Rewrote cells:", list(overrides))
+
+class NotebookRepairer:
+    """Overwrite selected code cells of a notebook with known-good sources."""
+
+    def __init__(self, path: Path = NB, overrides: dict[int, str] | None = None) -> None:
+        self.path = path
+        self.overrides = OVERRIDES if overrides is None else overrides
+
+    def apply(self, nb: dict) -> dict:
+        """Pure: return ``nb`` with each overridden cell's source replaced and outputs cleared."""
+        for idx, src in self.overrides.items():
+            nb["cells"][idx]["source"] = src.splitlines(keepends=True)
+            nb["cells"][idx]["outputs"] = []
+            nb["cells"][idx]["execution_count"] = None
+        return nb
+
+    def repair(self) -> list[int]:
+        """Rewrite the notebook on disk; returns the cell indices that were replaced."""
+        nb = self.apply(json.loads(self.path.read_text()))
+        self.path.write_text(json.dumps(nb, indent=1))
+        return list(self.overrides)
+
+
+def main() -> int:
+    """Entry point for ``python -m sprint_eval.repair_notebook``."""
+    print("Rewrote cells:", NotebookRepairer().repair())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

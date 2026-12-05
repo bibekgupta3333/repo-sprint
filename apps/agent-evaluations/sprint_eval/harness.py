@@ -18,19 +18,27 @@ from sprint_agents.orchestrator import MasterOrchestrator
 from sprint_agents.state import GitHubIssue, OrchestratorState
 from sprint_agents.synthetic_data_generator_agent import SyntheticDataGeneratorAgent
 from sprint_agents.tools import ToolRegistry
+from sprint_common.paths import PROJECT_ROOT
 
 
 @dataclass
 class ObjectiveResult:
+    """Outcome of one research objective."""
+
     objective: str
     passed: bool
     claim_eligible: bool
     details: dict[str, Any]
 
 
-def _discover_local_repo_candidates(limit: int = 2) -> list[str]:
-    """Best-effort discovery of local repositories for objective realism checks."""
-    roots = [Path("repos"), Path("Mintplex-Labs")]
+def _discover_local_repo_candidates(limit: int = 2, base: Path | None = None) -> list[str]:
+    """Best-effort discovery of local repositories for objective realism checks.
+
+    Searches ``<base>/repos`` and ``<base>/Mintplex-Labs`` (``base`` defaults to
+    the project root) and returns paths relative to ``base``.
+    """
+    base = PROJECT_ROOT if base is None else base
+    roots = [base / "repos", base / "Mintplex-Labs"]
     found: list[str] = []
 
     for root in roots:
@@ -38,8 +46,7 @@ def _discover_local_repo_candidates(limit: int = 2) -> list[str]:
             continue
 
         for path in root.rglob(".git"):
-            repo_path = path.parent
-            candidate = str(repo_path)
+            candidate = str(path.parent.relative_to(base))
             if candidate not in found:
                 found.append(candidate)
             if len(found) >= limit:
@@ -117,274 +124,325 @@ def _score_citations(citations: list[str], narrative: str | None) -> dict[str, A
     }
 
 
-def _objective_cross_repo_detection(tool_registry: ToolRegistry) -> ObjectiveResult:
-    local_repos = _discover_local_repo_candidates(limit=2)
-    uses_local_repos = len(local_repos) >= 2
+class _StubLLMTool:
+    """Deterministic LLM tool used by the (simulated) blocker-detection objective."""
 
-    if uses_local_repos:
-        repos = local_repos[:2]
-        # Extract org/repo format from local path for consistent issue reference
-        # If path is 'repos/owner/name', format as 'owner/name'; if 'name-only', use default org
-        repo_path = repos[1].split(os.sep)[-1]
-        if "/" in repos[1]:
-            repo_ref = repos[1].split(os.sep)[-2] + "/" + repos[1].split(os.sep)[-1]
-        else:
-            repo_ref = f"local/{repo_path}"
-        issue_body = f"Blocked by {repo_ref}#42"
-    else:
-        repos = ["org/repo-a", "org/repo-b"]
-        issue_body = "Waiting on org/repo-b#42"
-
-    agent = DependencyGraphAgent(tool_registry)
-    state = OrchestratorState(
-        repositories=repos,
-        github_issues=[
-            GitHubIssue(
-                number=10,
-                title="Repo A blocked",
-                body=issue_body,
-                state="open",
-                labels=["blocker"],
-            )
-        ],
-    )
-    state = agent.execute(state)
-    edges = state.dependency_graph.get("edges", [])
-    issue_edges = [e for e in edges if e.get("type") == "issue"]
-    passed = len(issue_edges) > 0
-
-    return ObjectiveResult(
-        objective="objective_1_cross_repo_detection",
-        passed=passed,
-        claim_eligible=uses_local_repos,
-        details={
-            "edge_count": len(issue_edges),
-            "uses_local_repos": uses_local_repos,
-            "dataset_size": len(repos),
-            "eval_mode": "strict",
-            "is_simulated": False,
-            "uses_stub": False,
-        },
-    )
-
-
-def _objective_blocker_detection(tool_registry: ToolRegistry) -> ObjectiveResult:
-    from sprint_agents.agents import RiskAssessorAgent
-
-    class _StubLLMTool:
-        def analyze_risks(
-            self,
-            features: dict[str, float],
-            rag_context: dict[str, Any] | None = None,
-        ) -> dict[str, Any]:
-            return {
-                "risks": [
-                    {
-                        "risk_type": "stalled_blockers",
-                        "severity": 0.8,
-                        "description": "Multiple blocked issues detected",
-                        "affected_issues": [101, 102],
-                    }
-                ],
-                "error": None,
-            }
-
-    class _StubToolRegistry:
-        def __init__(self, real_registry: ToolRegistry):
-            self.github_tool = real_registry.github_tool
-            self.feature_tool = real_registry.feature_tool
-            self.vector_tool = real_registry.vector_tool
-            self.llm_tool = _StubLLMTool()
-
-    stub_registry = _StubToolRegistry(tool_registry)
-    agent = RiskAssessorAgent(stub_registry, get_ollama_client())
-
-    state = OrchestratorState(
-        repositories=["org/repo-a"],
-        eval_mode="strict",
-        features={"temporal": {"issue_resolution_rate": 0.2, "pr_merge_rate": 0.3}},
-    )
-    state = agent.execute(state)
-
-    has_blocker = any(
-        getattr(r, "risk_type", "") == "stalled_blockers" for r in state.identified_risks
-    )
-    return ObjectiveResult(
-        objective="objective_2_blocker_detection",
-        passed=has_blocker,
-        claim_eligible=False,
-        details={
-            "risk_count": len(state.identified_risks),
-            "risk_source": state.risk_source,
-            "dataset_size": len(state.identified_risks),
-            "eval_mode": "strict",
-            "is_simulated": True,
-            "uses_stub": True,
-        },
-    )
-
-
-def _objective_cold_start_synthetic(tool_registry: ToolRegistry) -> ObjectiveResult:
-    agent = SyntheticDataGeneratorAgent(tool_registry)
-    state = OrchestratorState(
-        repositories=["org/repo-a"],
-        processed_data=[
-            {
-                "metrics": {
-                    "issues_opened": 12,
-                    "prs_opened": 8,
-                    "commits_count": 35,
-                    "issue_resolution_rate": 0.66,
-                    "pr_merge_rate": 0.75,
-                    "code_changes": 1400,
-                    "avg_pr_size": 120,
-                    "code_concentration": 0.3,
-                    "abandoned_prs": 1,
-                    "long_open_issues": 2,
-                    "unique_authors": 5,
+    def analyze_risks(
+        self,
+        features: dict[str, float],
+        rag_context: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "risks": [
+                {
+                    "risk_type": "stalled_blockers",
+                    "severity": 0.8,
+                    "description": "Multiple blocked issues detected",
+                    "affected_issues": [101, 102],
                 }
-            }
-        ],
-    )
-    state = agent.execute(state)
-
-    validation_results = state.synthetic_validation.get("validation_results", [])
-    validation_count = len(validation_results)
-    passed = len(state.synthetic_sprints) > 0 and validation_count > 0
-
-    return ObjectiveResult(
-        objective="objective_3_cold_start_synthetic",
-        passed=passed,
-        claim_eligible=validation_count > 0,
-        details={
-            "synthetic_count": len(state.synthetic_sprints),
-            "validation_count": validation_count,
-            "realism_score": state.synthetic_validation.get("realism_score", 0.0),
-            "dataset_size": len(state.processed_data),
-            "eval_mode": "strict",
-            "is_simulated": False,
-            "uses_stub": False,
-        },
-    )
+            ],
+            "error": None,
+        }
 
 
-def _objective_lora_drift_adaptation(tool_registry: ToolRegistry) -> ObjectiveResult:
-    agent = LoRATrainingOrchestratorAgent(tool_registry)
-    repo = "org/repo-a"
-    state = OrchestratorState(
-        repositories=[repo],
-        sprint_analysis={"confidence_score": 0.5},
-        lora_performance_tracker={
-            repo: {
-                "project_id": repo,
-                "baseline_f1": 0.8,
-                "current_f1": 0.79,
-                "drift_detected": False,
-                "drift_magnitude": 0.01,
-                "last_updated": datetime.now().isoformat(),
-                "num_observations": 3,
-            }
-        },
-        synthetic_sprints=[
-            {
-                "sprint_id": f"syn_{i}",
-                "metrics": {"issue_resolution_rate": 0.3, "pr_merge_rate": 0.4},
-                "risk_label": {"is_at_risk": True},
-            }
-            for i in range(10)
-        ],
-    )
-    state = agent.execute(state)
-    passed = bool(state.lora_training_triggered)
+class _StubToolRegistry:
+    """Real registry tools, except the LLM tool is :class:`_StubLLMTool`."""
 
-    return ObjectiveResult(
-        objective="objective_4_lora_drift_adaptation",
-        passed=passed,
-        claim_eligible=False,
-        details={
-            "training_triggered": state.lora_training_triggered,
-            "lora_metrics": state.lora_metrics,
-            "dataset_size": len(state.synthetic_sprints),
-            "eval_mode": "strict",
-            "is_simulated": True,
-            "uses_stub": False,
-        },
-    )
+    def __init__(self, real_registry: ToolRegistry):
+        self.github_tool = real_registry.github_tool
+        self.feature_tool = real_registry.feature_tool
+        self.vector_tool = real_registry.vector_tool
+        self.llm_tool = _StubLLMTool()
 
 
-def _objective_explainability_quality() -> ObjectiveResult:
-    agent = ExplainerAgent()
-    state = OrchestratorState(
-        repositories=["org/repo-a"],
-        sprint_analysis={"completion_probability": 74, "health_status": "at_risk"},
-        evidence_citations=["issue#1", "pr#5", ""],
-    )
-    state = agent.execute(state)
+class ResearchHarness:
+    """Runs the five research objectives plus a strict pipeline benchmark.
 
-    narrative_ok = bool(state.narrative_explanation and len(state.narrative_explanation) > 0)
-    citation_scores = _score_citations(state.evidence_citations, state.narrative_explanation)
-    passed = narrative_ok and citation_scores["composite_score"] >= 0.5
+    Collaborators are injectable: ``tool_registry`` (built from
+    ``client_factory()`` when omitted), ``client_factory`` (Ollama client
+    factory) and ``orchestrator_factory`` (strict pipeline benchmark).
+    """
 
-    return ObjectiveResult(
-        objective="objective_5_explainability_quality",
-        passed=passed,
-        claim_eligible=False,
-        details={
-            "narrative_generated": narrative_ok,
-            "citation_scores": citation_scores,
-            "dataset_size": citation_scores["total"],
-            "eval_mode": "strict",
-            "is_simulated": True,
-            "uses_stub": False,
-        },
-    )
+    def __init__(
+        self,
+        tool_registry: ToolRegistry | None = None,
+        client_factory=get_ollama_client,
+        orchestrator_factory=MasterOrchestrator,
+        repo_search_root: Path | None = None,
+    ) -> None:
+        self._client_factory = client_factory
+        self.tool_registry = tool_registry or ToolRegistry(client_factory())
+        self._orchestrator_factory = orchestrator_factory
+        self._repo_search_root = repo_search_root
 
+    # -- objectives -------------------------------------------------------- #
 
-def _run_strict_pipeline_benchmark() -> dict[str, Any]:
-    """Run a strict orchestrator pass to support fallback-rate acceptance gate."""
-    now = datetime.now()
-    issues = [
-        GitHubIssue(
-            number=1,
-            title="Auth bug",
-            body="OAuth flow broken",
-            state="open",
-            labels=["bug", "blocker"],
-            created_at=(now - timedelta(days=2)).isoformat(),
+    def run_objectives(self) -> list[ObjectiveResult]:
+        """Run all five objectives in their canonical order."""
+        return [
+            self.objective_cross_repo_detection(),
+            self.objective_blocker_detection(),
+            self.objective_cold_start_synthetic(),
+            self.objective_lora_drift_adaptation(),
+            self.objective_explainability_quality(),
+        ]
+
+    def objective_cross_repo_detection(self) -> ObjectiveResult:
+        local_repos = _discover_local_repo_candidates(limit=2, base=self._repo_search_root)
+        uses_local_repos = len(local_repos) >= 2
+
+        if uses_local_repos:
+            repos = local_repos[:2]
+            # Extract org/repo format from local path for consistent issue reference
+            # If path is 'repos/owner/name', format as 'owner/name'; if 'name-only', use default org
+            repo_path = repos[1].split(os.sep)[-1]
+            if "/" in repos[1]:
+                repo_ref = repos[1].split(os.sep)[-2] + "/" + repos[1].split(os.sep)[-1]
+            else:
+                repo_ref = f"local/{repo_path}"
+            issue_body = f"Blocked by {repo_ref}#42"
+        else:
+            repos = ["org/repo-a", "org/repo-b"]
+            issue_body = "Waiting on org/repo-b#42"
+
+        agent = DependencyGraphAgent(self.tool_registry)
+        state = OrchestratorState(
+            repositories=repos,
+            github_issues=[
+                GitHubIssue(
+                    number=10,
+                    title="Repo A blocked",
+                    body=issue_body,
+                    state="open",
+                    labels=["blocker"],
+                )
+            ],
         )
-    ]
+        state = agent.execute(state)
+        edges = state.dependency_graph.get("edges", [])
+        issue_edges = [e for e in edges if e.get("type") == "issue"]
 
-    state = OrchestratorState(
-        repositories=["Mintplex-Labs/anything-llm"],
-        eval_mode="strict",
-        github_issues=issues,
-        milestone_data={
-            "created_at": (now - timedelta(days=7)).isoformat(),
-            "due_on": now.isoformat(),
-        },
-    )
+        return ObjectiveResult(
+            objective="objective_1_cross_repo_detection",
+            passed=len(issue_edges) > 0,
+            claim_eligible=uses_local_repos,
+            details={
+                "edge_count": len(issue_edges),
+                "uses_local_repos": uses_local_repos,
+                "dataset_size": len(repos),
+                "eval_mode": "strict",
+                "is_simulated": False,
+                "uses_stub": False,
+            },
+        )
 
-    orchestrator = MasterOrchestrator()
-    result = orchestrator.invoke(state)
-    sources = {
-        "analysis": result.analysis_source,
-        "risk": result.risk_source,
-        "recommendation": result.recommendation_source,
-    }
+    def objective_blocker_detection(self) -> ObjectiveResult:
+        from sprint_agents.agents import RiskAssessorAgent
+
+        stub_registry = _StubToolRegistry(self.tool_registry)
+        agent = RiskAssessorAgent(stub_registry, self._client_factory())
+
+        state = OrchestratorState(
+            repositories=["org/repo-a"],
+            eval_mode="strict",
+            features={"temporal": {"issue_resolution_rate": 0.2, "pr_merge_rate": 0.3}},
+        )
+        state = agent.execute(state)
+
+        has_blocker = any(
+            getattr(r, "risk_type", "") == "stalled_blockers" for r in state.identified_risks
+        )
+        return ObjectiveResult(
+            objective="objective_2_blocker_detection",
+            passed=has_blocker,
+            claim_eligible=False,
+            details={
+                "risk_count": len(state.identified_risks),
+                "risk_source": state.risk_source,
+                "dataset_size": len(state.identified_risks),
+                "eval_mode": "strict",
+                "is_simulated": True,
+                "uses_stub": True,
+            },
+        )
+
+    def objective_cold_start_synthetic(self) -> ObjectiveResult:
+        agent = SyntheticDataGeneratorAgent(self.tool_registry)
+        state = OrchestratorState(
+            repositories=["org/repo-a"],
+            processed_data=[
+                {
+                    "metrics": {
+                        "issues_opened": 12,
+                        "prs_opened": 8,
+                        "commits_count": 35,
+                        "issue_resolution_rate": 0.66,
+                        "pr_merge_rate": 0.75,
+                        "code_changes": 1400,
+                        "avg_pr_size": 120,
+                        "code_concentration": 0.3,
+                        "abandoned_prs": 1,
+                        "long_open_issues": 2,
+                        "unique_authors": 5,
+                    }
+                }
+            ],
+        )
+        state = agent.execute(state)
+
+        validation_count = len(state.synthetic_validation.get("validation_results", []))
+        return ObjectiveResult(
+            objective="objective_3_cold_start_synthetic",
+            passed=len(state.synthetic_sprints) > 0 and validation_count > 0,
+            claim_eligible=validation_count > 0,
+            details={
+                "synthetic_count": len(state.synthetic_sprints),
+                "validation_count": validation_count,
+                "realism_score": state.synthetic_validation.get("realism_score", 0.0),
+                "dataset_size": len(state.processed_data),
+                "eval_mode": "strict",
+                "is_simulated": False,
+                "uses_stub": False,
+            },
+        )
+
+    def objective_lora_drift_adaptation(self) -> ObjectiveResult:
+        agent = LoRATrainingOrchestratorAgent(self.tool_registry)
+        repo = "org/repo-a"
+        state = OrchestratorState(
+            repositories=[repo],
+            sprint_analysis={"confidence_score": 0.5},
+            lora_performance_tracker={
+                repo: {
+                    "project_id": repo,
+                    "baseline_f1": 0.8,
+                    "current_f1": 0.79,
+                    "drift_detected": False,
+                    "drift_magnitude": 0.01,
+                    "last_updated": datetime.now().isoformat(),
+                    "num_observations": 3,
+                }
+            },
+            synthetic_sprints=[
+                {
+                    "sprint_id": f"syn_{i}",
+                    "metrics": {"issue_resolution_rate": 0.3, "pr_merge_rate": 0.4},
+                    "risk_label": {"is_at_risk": True},
+                }
+                for i in range(10)
+            ],
+        )
+        state = agent.execute(state)
+
+        return ObjectiveResult(
+            objective="objective_4_lora_drift_adaptation",
+            passed=bool(state.lora_training_triggered),
+            claim_eligible=False,
+            details={
+                "training_triggered": state.lora_training_triggered,
+                "lora_metrics": state.lora_metrics,
+                "dataset_size": len(state.synthetic_sprints),
+                "eval_mode": "strict",
+                "is_simulated": True,
+                "uses_stub": False,
+            },
+        )
+
+    def objective_explainability_quality(self) -> ObjectiveResult:
+        agent = ExplainerAgent()
+        state = OrchestratorState(
+            repositories=["org/repo-a"],
+            sprint_analysis={"completion_probability": 74, "health_status": "at_risk"},
+            evidence_citations=["issue#1", "pr#5", ""],
+        )
+        state = agent.execute(state)
+
+        narrative_ok = bool(state.narrative_explanation and len(state.narrative_explanation) > 0)
+        citation_scores = _score_citations(state.evidence_citations, state.narrative_explanation)
+
+        return ObjectiveResult(
+            objective="objective_5_explainability_quality",
+            passed=narrative_ok and citation_scores["composite_score"] >= 0.5,
+            claim_eligible=False,
+            details={
+                "narrative_generated": narrative_ok,
+                "citation_scores": citation_scores,
+                "dataset_size": citation_scores["total"],
+                "eval_mode": "strict",
+                "is_simulated": True,
+                "uses_stub": False,
+            },
+        )
+
+    # -- strict pipeline --------------------------------------------------- #
+
+    def run_strict_pipeline_benchmark(self) -> dict[str, Any]:
+        """Run a strict orchestrator pass to support the fallback-rate acceptance gate."""
+        now = datetime.now()
+        issues = [
+            GitHubIssue(
+                number=1,
+                title="Auth bug",
+                body="OAuth flow broken",
+                state="open",
+                labels=["bug", "blocker"],
+                created_at=(now - timedelta(days=2)).isoformat(),
+            )
+        ]
+
+        state = OrchestratorState(
+            repositories=["Mintplex-Labs/anything-llm"],
+            eval_mode="strict",
+            github_issues=issues,
+            milestone_data={
+                "created_at": (now - timedelta(days=7)).isoformat(),
+                "due_on": now.isoformat(),
+            },
+        )
+
+        result = self._orchestrator_factory().invoke(state)
+        sources = {
+            "analysis": result.analysis_source,
+            "risk": result.risk_source,
+            "recommendation": result.recommendation_source,
+        }
+        return {
+            "eval_mode": result.eval_mode,
+            "source_breakdown": sources,
+            "fallback_rate": round(float(_fallback_rate(sources)), 4),
+            "errors": list(result.errors or []),
+            "run_metrics_artifact": result.run_metrics_artifact,
+        }
+
+    # -- full run ---------------------------------------------------------- #
+
+    def run(self, output_path: str, claim_output_path: str) -> dict[str, Any]:
+        """Run objectives + benchmark, write both JSON artifacts and return the payload."""
+        results = self.run_objectives()
+        strict_pipeline = self.run_strict_pipeline_benchmark()
+        payload, claim_report = build_harness_payload(results, strict_pipeline)
+
+        out_file = _write_json(Path(output_path), payload)
+        claim_file = _write_json(Path(claim_output_path), claim_report)
+
+        payload["artifact_path"] = str(out_file)
+        payload["claim_artifact_path"] = str(claim_file)
+        return payload
+
+
+def _fallback_rate(sources: dict[str, str | None]) -> float:
+    """Share of non-null agent sources that are ``"fallback"`` (1.0 when none are set)."""
     valid_sources = [v for v in sources.values() if v is not None]
-    fallback_rate = (
-        sum(1 for v in valid_sources if v == "fallback") / len(valid_sources)
-        if valid_sources
-        else 1.0
-    )
+    if not valid_sources:
+        return 1.0
+    return sum(1 for v in valid_sources if v == "fallback") / len(valid_sources)
 
-    return {
-        "eval_mode": result.eval_mode,
-        "source_breakdown": sources,
-        "fallback_rate": round(float(fallback_rate), 4),
-        "errors": list(result.errors or []),
-        "run_metrics_artifact": result.run_metrics_artifact,
-    }
+
+def _write_json(path: Path, payload: dict[str, Any]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2)
+    return path
 
 
 def _evaluate_acceptance_gates(
@@ -466,22 +524,10 @@ def _build_claim_report(
     }
 
 
-def run_research_harness(
-    output_path: str = "artifacts/research/research_harness.json",
-    claim_output_path: str = "artifacts/research/research_claim_report.json",
-) -> dict[str, Any]:
-    """Run objective-level harness and persist JSON artifacts."""
-    tool_registry = ToolRegistry(get_ollama_client())
-
-    results = [
-        _objective_cross_repo_detection(tool_registry),
-        _objective_blocker_detection(tool_registry),
-        _objective_cold_start_synthetic(tool_registry),
-        _objective_lora_drift_adaptation(tool_registry),
-        _objective_explainability_quality(),
-    ]
-
-    strict_pipeline = _run_strict_pipeline_benchmark()
+def build_harness_payload(
+    results: list[ObjectiveResult], strict_pipeline: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Pure: statistics, acceptance gates and claim report -> ``(payload, claim_report)``."""
     passed_count = sum(1 for r in results if r.passed)
     total = len(results)
 
@@ -510,17 +556,12 @@ def run_research_harness(
         "acceptance_gates": acceptance_gates,
         "claim_ready": claim_report["claim_ready"],
     }
+    return payload, claim_report
 
-    out_file = Path(output_path)
-    out_file.parent.mkdir(parents=True, exist_ok=True)
-    with out_file.open("w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2)
 
-    claim_file = Path(claim_output_path)
-    claim_file.parent.mkdir(parents=True, exist_ok=True)
-    with claim_file.open("w", encoding="utf-8") as handle:
-        json.dump(claim_report, handle, indent=2)
-
-    payload["artifact_path"] = str(out_file)
-    payload["claim_artifact_path"] = str(claim_file)
-    return payload
+def run_research_harness(
+    output_path: str = "artifacts/research/research_harness.json",
+    claim_output_path: str = "artifacts/research/research_claim_report.json",
+) -> dict[str, Any]:
+    """Run objective-level harness and persist JSON artifacts."""
+    return ResearchHarness().run(output_path, claim_output_path)

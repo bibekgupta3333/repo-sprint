@@ -1,0 +1,9 @@
+Usage: python -m sprint_cli.agent_cli [command] [args...]
+
+Commands:
+  analyze [repos...]    Analyze repository sprint
+  health-check          Check system health
+  research-harness      Run objective-level research validation
+
+Example:
+  python -m sprint_cli.agent_cli analyze owner/repo
