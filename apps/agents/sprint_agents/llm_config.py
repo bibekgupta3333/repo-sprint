@@ -4,11 +4,13 @@ Supports quantized Llama-3 models for laptop-scale deployment.
 """
 
 import json
+import logging
 import os
-from typing import Optional
 
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+logger = logging.getLogger(__name__)
 
 
 class OllamaConfig(BaseModel):
@@ -27,25 +29,30 @@ class OllamaConfig(BaseModel):
     num_ctx: int = Field(default=4096, description="Context window size")
     num_gpu: int = Field(default=0, description="Number of GPU layers (0=CPU only)")
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class OllamaClient:
-    """Lightweight Ollama client for local LLM inference."""
+    """Lightweight Ollama client for local LLM inference.
 
-    def __init__(self, config: Optional[OllamaConfig] = None):
-        """Initialize Ollama client with configuration."""
+    Construction never fails when Ollama is down: the connection check only logs a
+    warning and sets ``_ollama_available = False``; ``generate``/``embed`` then
+    raise ``RuntimeError``, which the agents turn into fallbacks or errors.
+    """
+
+    def __init__(
+        self,
+        config: OllamaConfig | None = None,
+        http_client: httpx.Client | None = None,
+    ):
+        """Initialize Ollama client with configuration (``http_client`` is injectable for tests)."""
         self.config = config or OllamaConfig()
         self.base_url = self.config.base_url.rstrip("/")
-        self.client = httpx.Client(timeout=self.config.timeout_seconds)
+        self.client = http_client or httpx.Client(timeout=self.config.timeout_seconds)
         self._verify_connection()
 
     def _verify_connection(self) -> bool:
         """Verify Ollama server is running and the configured model is available."""
-        import logging
-
-        _logger = logging.getLogger(__name__)
         try:
             response = self.client.get(f"{self.base_url}/api/tags")
             response.raise_for_status()
@@ -53,16 +60,16 @@ class OllamaClient:
             tags_data = response.json()
             available_models = [m.get("name", "") for m in tags_data.get("models", [])]
             if self.config.model_name not in available_models:
-                _logger.warning(
+                logger.warning(
                     f"Configured model '{self.config.model_name}' not found in Ollama. "
                     f"Available models: {available_models}. "
                     f"LLM calls will fail until the model is pulled."
                 )
             else:
-                _logger.info(f"Ollama connected: model '{self.config.model_name}' available")
+                logger.info(f"Ollama connected: model '{self.config.model_name}' available")
             return True
         except Exception as e:
-            _logger.warning(
+            logger.warning(
                 f"Cannot connect to Ollama at {self.base_url}. "
                 f"LLM-dependent agents will gracefully degrade. Error: {e}"
             )
@@ -72,8 +79,8 @@ class OllamaClient:
     def generate(
         self,
         prompt: str,
-        system_prompt: Optional[str] = None,
-        temperature: Optional[float] = None,
+        system_prompt: str | None = None,
+        temperature: float | None = None,
     ) -> str:
         """
         Generate text using Ollama.
@@ -112,9 +119,9 @@ class OllamaClient:
             result = response.json()
             return result.get("message", {}).get("content", "")
         except httpx.HTTPError as e:
-            raise RuntimeError(f"Ollama API error: {e}")
+            raise RuntimeError(f"Ollama API error: {e}") from e
         except json.JSONDecodeError as e:
-            raise RuntimeError(f"Failed to parse Ollama response: {e}")
+            raise RuntimeError(f"Failed to parse Ollama response: {e}") from e
 
     def embed(self, text: str) -> list[float]:
         """
@@ -137,7 +144,7 @@ class OllamaClient:
             result = response.json()
             return result.get("embedding", [])
         except Exception as e:
-            raise RuntimeError(f"Embedding generation failed: {e}")
+            raise RuntimeError(f"Embedding generation failed: {e}") from e
 
     def close(self) -> None:
         """Close HTTP client."""
@@ -164,7 +171,7 @@ def get_ollama_config() -> OllamaConfig:
 
 
 def get_ollama_client() -> OllamaClient:
-    """Get or create singleton Ollama client."""
+    """Create an Ollama client from environment config (a new instance on every call)."""
     config = get_ollama_config()
     return OllamaClient(config)
 

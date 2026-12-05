@@ -16,13 +16,9 @@ Targets Objective 4: LoRA Fine-Tuning Pipeline for Continuous Learning
 
 import json
 import logging
-import sys
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from pathlib import Path
-from typing import Any, Optional
 
-# Allow imports from project root
 from sprint_agents.state import OrchestratorState
 from sprint_agents.tools import ToolRegistry
 
@@ -150,33 +146,12 @@ class LoRATrainingOrchestratorAgent:
                     )
 
             # Step 6: Store results in state
-            state.lora_performance_tracker = {
-                k: {
-                    "project_id": v.project_id,
-                    "baseline_f1": v.baseline_f1,
-                    "current_f1": v.current_f1,
-                    "drift_detected": v.drift_detected,
-                    "drift_magnitude": v.drift_magnitude,
-                    "last_updated": v.last_updated,
-                    "num_observations": v.num_observations,
-                }
-                for k, v in performance_tracker.items()
-            }
+            state.lora_performance_tracker = {k: asdict(v) for k, v in performance_tracker.items()}
 
             state.lora_training_triggered = training_triggered
 
             if adapter_metrics:
-                state.lora_metrics = {
-                    "adapter_id": adapter_metrics.adapter_id,
-                    "f1_before": adapter_metrics.f1_before,
-                    "f1_after": adapter_metrics.f1_after,
-                    "f1_improvement": adapter_metrics.f1_improvement,
-                    "training_loss": adapter_metrics.training_loss,
-                    "validation_loss": adapter_metrics.validation_loss,
-                    "training_samples": adapter_metrics.training_samples,
-                    "training_time_seconds": adapter_metrics.training_time_seconds,
-                    "status": adapter_metrics.status,
-                }
+                state.lora_metrics = asdict(adapter_metrics)
 
             # Log summary
             self.logger.info(
@@ -289,7 +264,7 @@ class LoRATrainingOrchestratorAgent:
 
     def _trigger_lora_training(
         self, state: OrchestratorState, project_id: str, performance: ProjectPerformance
-    ) -> Optional[AdapterMetrics]:
+    ) -> AdapterMetrics | None:
         """Trigger LoRA fine-tuning when drift detected.
 
         Steps:
@@ -386,8 +361,6 @@ class LoRATrainingOrchestratorAgent:
 
         Standard config: rank=8, 3 epochs, 1e-4 learning rate.
         """
-        from datetime import datetime
-
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         adapter_id = f"lora_{project_id.replace('/', '_')}_{timestamp}"
 

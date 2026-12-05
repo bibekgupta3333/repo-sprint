@@ -4,11 +4,11 @@ Coordinates workflow execution across all specialized agents.
 Implements LangChain DeepAgents harness patterns.
 """
 
-import json
 import logging
 import time
+from collections.abc import Iterator
 from datetime import datetime
-from typing import Optional
+from typing import Any
 
 from langgraph.graph import END, StateGraph
 
@@ -22,21 +22,18 @@ from sprint_agents.agents import (
     RiskAssessorAgent,
 )
 from sprint_agents.dependency_graph_agent import DependencyGraphAgent
-from sprint_agents.llm_config import SYSTEM_PROMPTS, OllamaClient, get_ollama_client
+from sprint_agents.guardrails import guardrail_state_results, normalize_run_metrics
+from sprint_agents.llm_config import OllamaClient, get_ollama_client
 from sprint_agents.lora_training_orchestrator_agent import LoRATrainingOrchestratorAgent
 from sprint_agents.metrics_logger import (
     build_run_metrics,
     deduplicate_state_collections,
     persist_run_metrics,
 )
+from sprint_agents.sprint_scoring import score_sprint_health
 from sprint_agents.state import OrchestratorState
 from sprint_agents.synthetic_data_generator_agent import SyntheticDataGeneratorAgent
-from sprint_agents.tools import (
-    ToolRegistry,
-    guardrail_state_results,
-    normalize_run_metrics,
-    normalize_sprint_analysis,
-)
+from sprint_agents.tools import ToolRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -91,8 +88,8 @@ class MasterOrchestrator:
 
     def __init__(
         self,
-        ollama_client: Optional[OllamaClient] = None,
-        tool_registry: Optional[ToolRegistry] = None,
+        ollama_client: OllamaClient | None = None,
+        tool_registry: ToolRegistry | None = None,
     ):
         """Initialize orchestrator with clients and tools."""
         self.ollama_client = ollama_client or get_ollama_client()
@@ -184,123 +181,51 @@ class MasterOrchestrator:
 
     def data_collector_node(self, state: OrchestratorState) -> OrchestratorState:
         """Data Collector Agent node."""
-        logger.info("=== Data Collector Agent Starting ===")
-        state.current_agent = "data_collector"
-        return self.data_collector.execute(state)
+        return self._run_agent(state, "data_collector", "Data Collector Agent", self.data_collector)
 
     def dependency_graph_node(self, state: OrchestratorState) -> OrchestratorState:
         """Dependency Graph Agent node (cross-repo analysis)."""
-        logger.info("=== Dependency Graph Agent Starting ===")
-        state.current_agent = "dependency_graph"
-        return self.dependency_graph.execute(state)
+        return self._run_agent(
+            state, "dependency_graph", "Dependency Graph Agent", self.dependency_graph
+        )
 
     def feature_engineer_node(self, state: OrchestratorState) -> OrchestratorState:
         """Feature Engineering Agent node."""
-        logger.info("=== Feature Engineering Agent Starting ===")
-        state.current_agent = "feature_engineer"
-        return self.feature_engineer.execute(state)
+        return self._run_agent(
+            state, "feature_engineer", "Feature Engineering Agent", self.feature_engineer
+        )
 
     def synthetic_data_generator_node(self, state: OrchestratorState) -> OrchestratorState:
         """Synthetic Data Generator Agent node (cold-start scenarios)."""
-        logger.info("=== Synthetic Data Generator Agent Starting ===")
-        state.current_agent = "synthetic_data_generator"
-        return self.synthetic_data_generator.execute(state)
+        return self._run_agent(
+            state,
+            "synthetic_data_generator",
+            "Synthetic Data Generator Agent",
+            self.synthetic_data_generator,
+        )
 
     def embedding_agent_node(self, state: OrchestratorState) -> OrchestratorState:
         """Embedding & RAG Agent node."""
-        logger.info("=== Embedding & RAG Agent Starting ===")
-        state.current_agent = "embedding_agent"
-        return self.embedding_agent.execute(state)
+        return self._run_agent(
+            state, "embedding_agent", "Embedding & RAG Agent", self.embedding_agent
+        )
 
     def llm_reasoner_node(self, state: OrchestratorState) -> OrchestratorState:
         """LLM Reasoning Agent node."""
-        logger.info("=== LLM Reasoner Agent Starting ===")
-        state.current_agent = "llm_reasoner"
-        return self.llm_reasoner.execute(state)
+        return self._run_agent(state, "llm_reasoner", "LLM Reasoner Agent", self.llm_reasoner)
 
     def sprint_analyzer_node(self, state: OrchestratorState) -> OrchestratorState:
-        """Sprint Analyzer Agent node (metrics aggregation)."""
+        """Sprint Analyzer Agent node (metrics aggregation).
+
+        Does not touch ``self`` so it can be called unbound (tests do).
+        """
         logger.info("=== Sprint Analyzer Agent Starting ===")
         state.current_agent = "sprint_analyzer"
 
         try:
-            analysis = normalize_sprint_analysis(state.sprint_analysis)
-            temporal = (
-                state.features.get("temporal", {}) if isinstance(state.features, dict) else {}
+            analysis, health_score = score_sprint_health(
+                state.sprint_analysis, state.features, state.dependency_graph
             )
-            activity = (
-                state.features.get("activity", {}) if isinstance(state.features, dict) else {}
-            )
-            code = state.features.get("code", {}) if isinstance(state.features, dict) else {}
-            team = state.features.get("team", {}) if isinstance(state.features, dict) else {}
-            dep = state.dependency_graph if isinstance(state.dependency_graph, dict) else {}
-
-            completion = float(analysis.get("completion_probability", 50.0)) / 100.0
-            confidence = float(analysis.get("confidence_score", 0.5))
-
-            resolution_rate = float(activity.get("issue_resolution_rate", 0.0))
-            merge_rate = float(activity.get("pr_merge_rate", 0.0))
-            commit_frequency = float(activity.get("commit_frequency", 0.0))
-
-            code_concentration = float(code.get("code_concentration", 0.0))
-            quality_score = max(0.0, min(1.0, 1.0 - code_concentration))
-            collaboration_score = max(
-                0.0, min(1.0, float(team.get("author_participation", 0.0) * 3.0))
-            )
-
-            risk_propagation = (
-                dep.get("risk_propagation", {})
-                if isinstance(dep.get("risk_propagation", {}), dict)
-                else {}
-            )
-            dependency_risk = (
-                max(risk_propagation.values(), default=0.0) if risk_propagation else 0.0
-            )
-
-            delivery_score = max(0.0, min(1.0, (resolution_rate + merge_rate) / 2.0))
-            momentum_score = max(0.0, min(1.0, commit_frequency / 3.0))
-
-            # Weighted synthesis across modalities.
-            health_score = 100.0 * (
-                0.28 * completion
-                + 0.22 * delivery_score
-                + 0.15 * momentum_score
-                + 0.10 * quality_score
-                + 0.10 * collaboration_score
-                + 0.10 * confidence
-                + 0.05 * (1.0 - min(1.0, dependency_risk))
-            )
-            health_score = max(0.0, min(100.0, health_score))
-
-            key_signals = []
-            if resolution_rate < 0.5:
-                key_signals.append("Issue closure rate is below 50%")
-            if merge_rate < 0.5:
-                key_signals.append("PR merge rate indicates review bottlenecks")
-            if dependency_risk > 0.5:
-                key_signals.append("Cross-repository dependency propagation risk is elevated")
-            if code_concentration > 0.7:
-                key_signals.append("Code changes are highly concentrated in few PRs")
-            if not key_signals:
-                key_signals.append(
-                    "No acute execution bottlenecks detected in current sprint signals"
-                )
-
-            analysis["health_score"] = round(health_score, 2)
-            analysis["delivery_score"] = round(delivery_score * 100.0, 2)
-            analysis["momentum_score"] = round(momentum_score * 100.0, 2)
-            analysis["quality_score"] = round(quality_score * 100.0, 2)
-            analysis["collaboration_score"] = round(collaboration_score * 100.0, 2)
-            analysis["dependency_risk_score"] = round(float(dependency_risk) * 100.0, 2)
-            analysis["key_signals"] = key_signals
-
-            if health_score >= 70:
-                analysis["health_status"] = "on_track"
-            elif health_score >= 45:
-                analysis["health_status"] = "at_risk"
-            else:
-                analysis["health_status"] = "critical"
-
             state.sprint_analysis = analysis
 
             logger.info(f"  ✓ Sprint health score: {health_score:.1f}")
@@ -316,21 +241,20 @@ class MasterOrchestrator:
 
     def lora_training_orchestrator_node(self, state: OrchestratorState) -> OrchestratorState:
         """LoRA Training Orchestrator Agent node (continuous learning)."""
-        logger.info("=== LoRA Training Orchestrator Agent Starting ===")
-        state.current_agent = "lora_training_orchestrator"
-        return self.lora_training_orchestrator.execute(state)
+        return self._run_agent(
+            state,
+            "lora_training_orchestrator",
+            "LoRA Training Orchestrator Agent",
+            self.lora_training_orchestrator,
+        )
 
     def risk_assessor_node(self, state: OrchestratorState) -> OrchestratorState:
         """Risk Assessment Agent node."""
-        logger.info("=== Risk Assessor Agent Starting ===")
-        state.current_agent = "risk_assessor"
-        return self.risk_assessor.execute(state)
+        return self._run_agent(state, "risk_assessor", "Risk Assessor Agent", self.risk_assessor)
 
     def recommender_node(self, state: OrchestratorState) -> OrchestratorState:
         """Recommender Agent node."""
-        logger.info("=== Recommender Agent Starting ===")
-        state.current_agent = "recommender"
-        return self.recommender.execute(state)
+        return self._run_agent(state, "recommender", "Recommender Agent", self.recommender)
 
     def explainer_node(self, state: OrchestratorState) -> OrchestratorState:
         """Explainer Agent node."""
@@ -340,6 +264,14 @@ class MasterOrchestrator:
         state = self.explainer.execute(state)
         state.workflow_complete = True
         return state
+
+    def _run_agent(
+        self, state: OrchestratorState, name: str, banner: str, agent: Any
+    ) -> OrchestratorState:
+        """Log the node banner, mark the current agent and delegate to ``agent.execute``."""
+        logger.info(f"=== {banner} Starting ===")
+        state.current_agent = name
+        return agent.execute(state)
 
     # ========================================================================
     # Workflow Execution
@@ -368,6 +300,10 @@ class MasterOrchestrator:
         finished_at = time.perf_counter()
 
         # Normalize reducer-accumulated fields to avoid inflated run metrics.
+        # Known issue (deliberately not fixed): every node returns the whole state, so the
+        # operator.add reducers on execution_logs/errors/identified_risks/recommendations
+        # re-append earlier entries at each step. Exact duplicates are removed here, but
+        # items that were normalised in between (e.g. by the explainer guardrail) survive.
         state_obj = deduplicate_state_collections(state_obj)
         state_obj = guardrail_state_results(state_obj)
 
@@ -378,18 +314,17 @@ class MasterOrchestrator:
 
         return state_obj
 
-    def stream(self, input_state: OrchestratorState):
+    def stream(self, input_state: OrchestratorState) -> Iterator[dict[str, Any]]:
         """
         Stream results from the agent workflow.
         Useful for monitoring and logging.
         """
         logger.info("Starting orchestrator stream...")
 
-        for output in self.graph.stream(
+        yield from self.graph.stream(
             input_state.dict(),
             config={"recursion_limit": 50},
-        ):
-            yield output
+        )
 
 
 # ============================================================================
@@ -398,7 +333,7 @@ class MasterOrchestrator:
 
 
 def create_orchestrator(
-    ollama_client: Optional[OllamaClient] = None,
+    ollama_client: OllamaClient | None = None,
 ) -> MasterOrchestrator:
     """Create and initialize master orchestrator."""
     return MasterOrchestrator(ollama_client=ollama_client)

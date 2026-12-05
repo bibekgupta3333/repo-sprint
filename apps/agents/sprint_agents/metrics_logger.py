@@ -66,14 +66,6 @@ def build_run_metrics(state: Any, started_at: float, finished_at: float) -> dict
     non_empty_citations = [c for c in citations if isinstance(c, str) and c.strip()]
     citation_quality_score = len(non_empty_citations) / max(1, len(citations)) if citations else 0.0
 
-    repo_id = state.repositories[0] if getattr(state, "repositories", None) else "unknown"
-    tracker = getattr(state, "lora_performance_tracker", {}) or {}
-    tracker_f1 = None
-    if repo_id in tracker:
-        tracker_f1 = tracker[repo_id].get("current_f1")
-    elif getattr(state, "lora_metrics", None):
-        tracker_f1 = state.lora_metrics.get("f1_after")
-
     # Per-sprint F1 is only meaningful when the POSTed payload carries real
     # delivery signals (issues, PRs, commits).  If those are missing we
     # return None + an explicit warning rather than a synthetic number, so

@@ -4,13 +4,45 @@ Detects and models dependencies across multiple repositories.
 Part of LangChain DeepAgents harness implementation.
 """
 
-import json
 import logging
 import re
 from collections import defaultdict, deque
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any
 
 logger = logging.getLogger(__name__)
+
+# Python, JavaScript/Node and Go import patterns (multiline only for Python).
+PYTHON_IMPORT_PATTERNS = [r"^\s*import\s+(\w+)", r"^\s*from\s+(\w+)"]
+JS_IMPORT_PATTERNS = [
+    r"require\(['\"]([^'\"]+)['\"]\)",
+    r"import\s+.*from\s+['\"]([^'\"]+)['\"]",
+]
+GO_IMPORT_PATTERNS = [r'import\s+["\']([^"\']+)["\']']
+
+# Org/repo-name#123, and the looser repo-name#123 fallback.
+REF_PATTERN_FULL = r"([A-Za-z0-9\-]+)/([A-Za-z0-9\-_]+)#(\d+)"
+REF_PATTERN_SHORT = r"([A-Za-z0-9\-_]+)#(\d+)"
+BLOCKER_LABELS = ["blocker", "blocked", "depends-on", "dependency"]
+
+
+def extract_imports(code: str) -> set[str]:
+    """Return every module name matched by the Python, JS and Go import patterns."""
+    imports: set[str] = set()
+    for pattern in PYTHON_IMPORT_PATTERNS:
+        imports.update(re.findall(pattern, code, re.MULTILINE))
+    for pattern in JS_IMPORT_PATTERNS + GO_IMPORT_PATTERNS:
+        imports.update(re.findall(pattern, code))
+    return imports
+
+
+def _issue_ref(issue: Any, referenced_repo: str, issue_num: str) -> dict[str, Any]:
+    labels = issue.labels if hasattr(issue, "labels") else []
+    return {
+        "referenced_repo": referenced_repo,
+        "issue_number": issue_num,
+        "source_issue": issue.number if hasattr(issue, "number") else None,
+        "is_blocker": any(label in labels for label in BLOCKER_LABELS),
+    }
 
 
 class DependencyGraphAgent:
@@ -53,19 +85,19 @@ class DependencyGraphAgent:
             self._parse_imports(state)
 
             # Extract issue cross-references
-            logger.info(f"  • Extracting cross-repo issue references")
+            logger.info("  • Extracting cross-repo issue references")
             self._extract_issue_refs(state)
 
             # Build dependency graph
-            logger.info(f"  • Building dependency DAG")
+            logger.info("  • Building dependency DAG")
             dep_graph = self._build_dependency_graph()
 
             # Compute longest chains
-            logger.info(f"  • Computing dependency chains")
+            logger.info("  • Computing dependency chains")
             chains = self._compute_dependency_chains()
 
             # Predict risk propagation
-            logger.info(f"  • Analyzing risk propagation")
+            logger.info("  • Analyzing risk propagation")
             propagation = self._predict_risk_propagation(state)
 
             # Store results in state
@@ -82,7 +114,7 @@ class DependencyGraphAgent:
                 f"[dependency_graph] Analyzed {len(state.repositories)} repos, "
                 f"found {len(dep_graph)} dependencies"
             )
-            logger.info(f"  ✓ Dependency graph computed")
+            logger.info("  ✓ Dependency graph computed")
 
         except Exception as e:
             state.errors.append(f"Dependency graph error: {str(e)}")
@@ -104,46 +136,14 @@ class DependencyGraphAgent:
         Parse code imports to detect repository dependencies.
         Supports Python, Node.js, and Go. Includes fallback heuristics for weak signals.
         """
-        # Python import patterns
-        python_patterns = [
-            r"^\s*import\s+(\w+)",
-            r"^\s*from\s+(\w+)",
-        ]
-
-        # JavaScript/Node patterns
-        js_patterns = [
-            r"require\(['\"]([^'\"]+)['\"]\)",
-            r"import\s+.*from\s+['\"]([^'\"]+)['\"]",
-        ]
-
-        # Go patterns
-        go_patterns = [
-            r'import\s+["\']([^"\']+)["\']',
-        ]
-
         for repo in state.repositories:
             imports = set()
             has_code = False
 
             # Simulate code parsing (would be real AST parsing in production)
             if hasattr(state, "code") and isinstance(state.code, dict) and repo in state.code:
-                code = state.code[repo]
+                imports = extract_imports(state.code[repo])
                 has_code = True
-
-                # Try Python patterns
-                for pattern in python_patterns:
-                    matches = re.findall(pattern, code, re.MULTILINE)
-                    imports.update(matches)
-
-                # Try JS patterns
-                for pattern in js_patterns:
-                    matches = re.findall(pattern, code)
-                    imports.update(matches)
-
-                # Try Go patterns
-                for pattern in go_patterns:
-                    matches = re.findall(pattern, code)
-                    imports.update(matches)
 
             # Build import graph
             self.import_graph[repo] = list(imports)
@@ -153,18 +153,18 @@ class DependencyGraphAgent:
                 if repo != other_repo:
                     repo_name = other_repo.split("/")[-1]
                     if any(repo_name in imp for imp in imports):
-                        self.dependencies[repo].add(other_repo)
-                        self.dependents[other_repo].add(repo)
+                        self._link(repo, other_repo)
 
-            # Fallback heuristic: If no code was parsed, apply weak signal detection
-            # This helps in test environments where actual code isn't available
+            # Fallback heuristic: if no code was parsed in a two-repo run, link the pair
+            # (a weak signal for test environments; issue references may confirm it).
             if not has_code and not imports and len(state.repositories) == 2:
-                # Two-repo scenario: create potential link for testing purposes
-                # This will be validated by issue references if present
                 for other_repo in state.repositories:
                     if repo != other_repo:
-                        self.dependencies[repo].add(other_repo)
-                        self.dependents[other_repo].add(repo)
+                        self._link(repo, other_repo)
+
+    def _link(self, repo: str, depends_on: str) -> None:
+        self.dependencies[repo].add(depends_on)
+        self.dependents[depends_on].add(repo)
 
     def _extract_issue_refs(self, state):
         """
@@ -172,97 +172,45 @@ class DependencyGraphAgent:
         Supports multiple formats: Org/Repo#123, local/Repo#123, simple Repo#123
         Handles full paths like repos/Org/Repo matching org/repo reference format.
         """
-        # Pattern 1: Full org/repo reference (org/repo-name#123)
-        ref_pattern_full = r"([A-Za-z0-9\-]+)/([A-Za-z0-9\-_]+)#(\d+)"
-        # Pattern 2: Flexible repo reference (repo-name#123 or simple names)
-        ref_pattern_short = r"([A-Za-z0-9\-_]+)#(\d+)"
-
         for repo in state.repositories:
             refs = []
-
-            # Check issues
             if hasattr(state, "github_issues") and state.github_issues:
                 for issue in state.github_issues:
                     if hasattr(issue, "body") and issue.body:
-                        # Try full org/repo format first
-                        matches = re.findall(ref_pattern_full, issue.body)
-                        for org, repo_name, issue_num in matches:
-                            ref_repo = f"{org}/{repo_name}"
-
-                            # Try to find matching repo in state.repositories
-                            # Handle both direct matches and path-based matches
-                            found_repo = None
-                            for candidate_repo in state.repositories:
-                                if repo != candidate_repo:
-                                    # Direct match
-                                    if candidate_repo == ref_repo:
-                                        found_repo = candidate_repo
-                                        break
-                                    # Path-based match (e.g., repos/Mintplex-Labs/anything-llm matches Mintplex-Labs/anything-llm)
-                                    if candidate_repo.endswith(ref_repo):
-                                        found_repo = candidate_repo
-                                        break
-
-                            if found_repo:
-                                refs.append(
-                                    {
-                                        "referenced_repo": found_repo,
-                                        "issue_number": issue_num,
-                                        "source_issue": issue.number
-                                        if hasattr(issue, "number")
-                                        else None,
-                                        "is_blocker": any(
-                                            label
-                                            in (issue.labels if hasattr(issue, "labels") else [])
-                                            for label in [
-                                                "blocker",
-                                                "blocked",
-                                                "depends-on",
-                                                "dependency",
-                                            ]
-                                        ),
-                                    }
-                                )
-
-                        # Try short format as fallback
-                        if not matches:
-                            short_matches = re.findall(ref_pattern_short, issue.body)
-                            for repo_hint, issue_num in short_matches:
-                                # Try to match against repositories by suffix
-                                for candidate_repo in state.repositories:
-                                    candidate_name = candidate_repo.split("/")[-1]
-                                    if (
-                                        candidate_name.lower() == repo_hint.lower()
-                                        and candidate_repo != repo
-                                    ):
-                                        refs.append(
-                                            {
-                                                "referenced_repo": candidate_repo,
-                                                "issue_number": issue_num,
-                                                "source_issue": issue.number
-                                                if hasattr(issue, "number")
-                                                else None,
-                                                "is_blocker": any(
-                                                    label
-                                                    in (
-                                                        issue.labels
-                                                        if hasattr(issue, "labels")
-                                                        else []
-                                                    )
-                                                    for label in [
-                                                        "blocker",
-                                                        "blocked",
-                                                        "depends-on",
-                                                        "dependency",
-                                                    ]
-                                                ),
-                                            }
-                                        )
-                                        break
-
+                        refs.extend(self._refs_in_issue(issue, repo, state.repositories))
             self.issue_refs[repo] = refs
 
-    def _build_dependency_graph(self) -> List[Dict]:
+    @staticmethod
+    def _refs_in_issue(issue: Any, repo: str, repositories: list[str]) -> list[dict[str, Any]]:
+        refs = []
+        # Try full org/repo format first
+        matches = re.findall(REF_PATTERN_FULL, issue.body)
+        for org, repo_name, issue_num in matches:
+            ref_repo = f"{org}/{repo_name}"
+            # Direct match, or path-based match (repos/Org/Repo matches Org/Repo)
+            found_repo = next(
+                (
+                    candidate
+                    for candidate in repositories
+                    if repo != candidate and (candidate == ref_repo or candidate.endswith(ref_repo))
+                ),
+                None,
+            )
+            if found_repo:
+                refs.append(_issue_ref(issue, found_repo, issue_num))
+
+        # Try short format as fallback
+        if not matches:
+            for repo_hint, issue_num in re.findall(REF_PATTERN_SHORT, issue.body):
+                # Match against repositories by name suffix
+                for candidate in repositories:
+                    candidate_name = candidate.split("/")[-1]
+                    if candidate_name.lower() == repo_hint.lower() and candidate != repo:
+                        refs.append(_issue_ref(issue, candidate, issue_num))
+                        break
+        return refs
+
+    def _build_dependency_graph(self) -> list[dict]:
         """
         Build dependency graph edges from parsed imports and issue refs.
         Returns list of edges: [{"source": repo_a, "target": repo_b, "type": "import|issue"}]
@@ -292,14 +240,14 @@ class DependencyGraphAgent:
 
         return edges
 
-    def _compute_dependency_chains(self) -> Dict[str, List[str]]:
+    def _compute_dependency_chains(self) -> dict[str, list[str]]:
         """
         Compute longest dependency chains from each repo.
         Returns dict mapping repos to their longest dependency paths.
         """
         chains = {}
 
-        for repo in self.dependencies.keys():
+        for repo in self.dependencies:
             # BFS to find longest path
             queue = deque([(repo, [repo])])
             longest_path = [repo]
@@ -321,7 +269,7 @@ class DependencyGraphAgent:
 
         return chains
 
-    def _predict_risk_propagation(self, state) -> Dict[str, float]:
+    def _predict_risk_propagation(self, state) -> dict[str, float]:
         """
         Predict how delays/risks in one repo propagate to others.
         Returns risk propagation scores (0-1) for each repo.

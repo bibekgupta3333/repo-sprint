@@ -5,9 +5,9 @@ Defines OrchestratorState using Pydantic V2 for type-safe state management acros
 
 import operator
 from datetime import datetime
-from typing import Annotated, Any, Literal, Optional
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # ============================================================================
 # Shared Data Models
@@ -19,11 +19,11 @@ class GitHubIssue(BaseModel):
 
     number: int
     title: str
-    body: Optional[str] = None
+    body: str | None = None
     state: str  # 'open' | 'closed'
     labels: list[str] = Field(default_factory=list)
-    created_at: Optional[str] = None
-    updated_at: Optional[str] = None
+    created_at: str | None = None
+    updated_at: str | None = None
 
 
 class SprintMetrics(BaseModel):
@@ -49,7 +49,7 @@ class RiskItem(BaseModel):
     severity: float  # 0-1
     description: str
     affected_issues: list[int] = Field(default_factory=list)
-    evidence: Optional[str] = None
+    evidence: str | None = None
 
 
 class Recommendation(BaseModel):
@@ -60,9 +60,7 @@ class Recommendation(BaseModel):
     priority: str  # 'high' | 'medium' | 'low'
     expected_impact: str  # What will improve (e.g., "velocity", "team_morale")
     action: str
-    evidence_source: Optional[str] = (
-        None  # e.g., "Similar sprint #42 reduced blocker time by 2 days"
-    )
+    evidence_source: str | None = None  # e.g., "Similar sprint #42 reduced blocker time by 2 days"
 
 
 class RAGContext(BaseModel):
@@ -73,16 +71,6 @@ class RAGContext(BaseModel):
     )  # [{sprint_id, similarity_score, metrics}]
     intervention_history: list[dict] = Field(default_factory=list)  # [{recommendation, outcome}]
     evidence_citations: list[str] = Field(default_factory=list)  # GitHub links, issue numbers
-
-
-class SprintAnalysisResult(BaseModel):
-    """Complete sprint analysis from LLM Reasoner."""
-
-    completion_probability: float  # 0-100
-    predicted_completion_date: Optional[str] = None
-    health_status: str  # 'on_track' | 'at_risk' | 'critical'
-    confidence_score: float  # 0-1
-    reasoning: Optional[str] = None
 
 
 # ============================================================================
@@ -99,7 +87,7 @@ class OrchestratorState(BaseModel):
     # ========== Input & Context ==========
     repository_url: str = ""
     repositories: list[str] = Field(default_factory=list)  # GitHub repo URLs
-    sprint_id: Optional[str] = None
+    sprint_id: str | None = None
     milestone_data: dict = Field(default_factory=dict)  # Raw milestone data from GitHub
     eval_mode: Literal["strict", "resilient"] = "resilient"
 
@@ -113,11 +101,11 @@ class OrchestratorState(BaseModel):
     features: dict[str, Any] = Field(
         default_factory=dict
     )  # {temporal, code, sentiment, graph, cicd}
-    sprint_metrics: Optional[SprintMetrics] = None
+    sprint_metrics: SprintMetrics | None = None
     feature_vector: list[float] = Field(default_factory=list)  # Flattened feature vector
 
     # ========== RAG Context (from Embedding Agent) ==========
-    rag_context: Optional[RAGContext] = None
+    rag_context: RAGContext | None = None
     similar_sprint_ids: list[str] = Field(default_factory=list)
     vector_embeddings: dict[str, list[float]] = Field(default_factory=dict)
 
@@ -145,21 +133,21 @@ class OrchestratorState(BaseModel):
     lora_metrics: dict[str, Any] = Field(default_factory=dict)  # Training results (F1, loss, time)
 
     # ========== LLM Analysis (from LLM Reasoner Agent) ==========
-    sprint_analysis: Optional[dict] = None  # Parsed LLM result dict
-    analysis_source: Optional[str] = None  # llm | fallback | rule | abstained | none | error
-    llm_reasoning_explanation: Optional[str] = None
+    sprint_analysis: dict | None = None  # Parsed LLM result dict
+    analysis_source: str | None = None  # llm | fallback | rule | abstained | none | error
+    llm_reasoning_explanation: str | None = None
 
     # ========== Risk Assessment (from Risk Assessor Agent) ==========
     identified_risks: Annotated[list[RiskItem], operator.add] = Field(default_factory=list)
-    risk_source: Optional[str] = None  # llm | fallback | rule | abstained | none | error
-    risk_summary: Optional[str] = None
+    risk_source: str | None = None  # llm | fallback | rule | abstained | none | error
+    risk_summary: str | None = None
 
     # ========== Recommendations (from Recommender Agent) ==========
     recommendations: Annotated[list[Recommendation], operator.add] = Field(default_factory=list)
-    recommendation_source: Optional[str] = None  # llm | fallback | rule | none | error
+    recommendation_source: str | None = None  # llm | fallback | rule | none | error
 
     # ========== Explanations (from Explainer Agent) ==========
-    narrative_explanation: Optional[str] = None
+    narrative_explanation: str | None = None
     evidence_citations: list[str] = Field(default_factory=list)
 
     # ========== Meta / Execution ==========
@@ -168,48 +156,13 @@ class OrchestratorState(BaseModel):
     execution_logs: Annotated[list[str], operator.add] = Field(default_factory=list)
     errors: Annotated[list[str], operator.add] = Field(default_factory=list)
     run_metrics: dict[str, Any] = Field(default_factory=dict)
-    run_metrics_artifact: Optional[str] = None
+    run_metrics_artifact: str | None = None
     cache_hits: int = 0
     cache_misses: int = 0
 
     # ========== Workflow Control ==========
     workflow_complete: bool = False
     should_continue: bool = True
-    next_agent: Optional[str] = None
+    next_agent: str | None = None
 
-    class Config:
-        arbitrary_types_allowed = True
-
-
-# ============================================================================
-# Agent-Specific Sub-States (Optional, for specialized agents)
-# ============================================================================
-
-
-class DataCollectorState(BaseModel):
-    """State for Data Collector sub-workflows."""
-
-    api_rate_limit_remaining: int = 5000
-    cache_key: str = ""
-    batch_size: int = 100
-    pagination_token: Optional[str] = None
-
-
-class FeatureEngineerState(BaseModel):
-    """State for Feature Engineering sub-workflows."""
-
-    raw_features: dict[str, Any] = Field(default_factory=dict)
-    normalized_features: dict[str, Any] = Field(default_factory=dict)
-    feature_importance_scores: dict[str, float] = Field(default_factory=dict)
-    anomaly_flags: list[str] = Field(default_factory=list)
-
-
-class LLMReasonerState(BaseModel):
-    """State for LLM Reasoner sub-workflows."""
-
-    model_name: str = "ollama:qwen3:0.6b"
-    temperature: float = 0.7
-    max_tokens: int = 1000
-    prompt_template: str = ""
-    llm_response_raw: Optional[str] = None
-    parsing_errors: list[str] = Field(default_factory=list)
+    model_config = ConfigDict(arbitrary_types_allowed=True)

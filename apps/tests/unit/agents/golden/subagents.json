@@ -1,0 +1,283 @@
+{
+  "dependency_graph": {
+    "three": {
+      "dependency_chains": {},
+      "edges": [
+        {
+          "is_blocker": true,
+          "issue": "12",
+          "label": "depends on issue",
+          "source": "org/core",
+          "target": "org/api",
+          "type": "issue"
+        },
+        {
+          "is_blocker": false,
+          "issue": "3",
+          "label": "depends on issue",
+          "source": "org/core",
+          "target": "org/web-app",
+          "type": "issue"
+        },
+        {
+          "is_blocker": true,
+          "issue": "12",
+          "label": "depends on issue",
+          "source": "org/web-app",
+          "target": "org/api",
+          "type": "issue"
+        },
+        {
+          "is_blocker": false,
+          "issue": "3",
+          "label": "depends on issue",
+          "source": "org/api",
+          "target": "org/web-app",
+          "type": "issue"
+        }
+      ],
+      "import_graph": {
+        "org/api": [],
+        "org/core": [],
+        "org/web-app": []
+      },
+      "issue_references": {
+        "org/api": [
+          {
+            "is_blocker": false,
+            "issue_number": "3",
+            "referenced_repo": "org/web-app",
+            "source_issue": 6
+          }
+        ],
+        "org/core": [
+          {
+            "is_blocker": true,
+            "issue_number": "12",
+            "referenced_repo": "org/api",
+            "source_issue": 5
+          },
+          {
+            "is_blocker": false,
+            "issue_number": "3",
+            "referenced_repo": "org/web-app",
+            "source_issue": 6
+          }
+        ],
+        "org/web-app": [
+          {
+            "is_blocker": true,
+            "issue_number": "12",
+            "referenced_repo": "org/api",
+            "source_issue": 5
+          }
+        ]
+      },
+      "nodes": [
+        "org/core",
+        "org/web-app",
+        "org/api"
+      ],
+      "risk_propagation": {
+        "org/api": 0.0,
+        "org/core": 0.0,
+        "org/web-app": 0.0
+      }
+    },
+    "two": {
+      "dependency_chains": {
+        "org/a": [
+          "org/a",
+          "org/b"
+        ],
+        "org/b": [
+          "org/b",
+          "org/a"
+        ]
+      },
+      "edges": [
+        {
+          "label": "imports from",
+          "source": "org/a",
+          "target": "org/b",
+          "type": "import"
+        },
+        {
+          "label": "imports from",
+          "source": "org/b",
+          "target": "org/a",
+          "type": "import"
+        }
+      ],
+      "import_graph": {
+        "org/a": [],
+        "org/b": []
+      },
+      "issue_references": {
+        "org/a": [],
+        "org/b": []
+      },
+      "nodes": [
+        "org/a",
+        "org/b"
+      ],
+      "risk_propagation": {
+        "org/a": 1.0,
+        "org/b": 1.0
+      }
+    }
+  },
+  "fallbacks": {
+    "flatten": [
+      1.0,
+      2.5,
+      1.0,
+      3.0
+    ],
+    "normalized": {
+      "action": "Assign an owner, split tasks, and review progress daily.",
+      "description": "Mitigate sprint delivery risk This recommendation addresses execution risk by reducing delay drivers and creating an explicit mitigation loop with measurable checkpoints.",
+      "evidence_source": "historical_precedent",
+      "expected_impact": "Higher sprint predictability and reduced blocker escalation",
+      "priority": "medium",
+      "title": "Mitigate sprint delivery risk"
+    },
+    "recommendations": [
+      {
+        "action": "Assign one triage owner, tag stale PRs older than 48h, and run a daily merge window until merge-rate stabilizes above target.",
+        "description": "Review throughput is constraining completion. Create a rotating reviewer schedule, set a 24-hour first-response SLA for PRs, and prioritize stale review queues.",
+        "evidence_source": "u1",
+        "expected_impact": "Faster PR cycle time and lower spillover risk into next sprint",
+        "priority": "high",
+        "title": "Unblock review pipeline with SLA and reviewer rotation"
+      },
+      {
+        "action": "Run a same-day re-planning session, mark critical-path issues, and enforce daily progress checks on top-risk work items.",
+        "description": "Current delivery pace is below required velocity. Prioritize must-ship items, defer low-impact scope, and isolate critical blockers to recover execution momentum.",
+        "evidence_source": "u2",
+        "expected_impact": "Higher on-time completion probability and clearer sprint commitments",
+        "priority": "medium",
+        "title": "Re-baseline scope and protect critical path"
+      },
+      {
+        "action": "Open blocker tickets with named owners, define fallback paths, and schedule a dependency stand-up for rapid unblocking.",
+        "description": "Blocking dependencies are likely to amplify downstream delays. Create explicit dependency ownership and escalation deadlines for unresolved blockers.",
+        "evidence_source": "u1",
+        "expected_impact": "Reduced propagation risk and fewer schedule shocks",
+        "priority": "low",
+        "title": "Escalate blockers and dependency owners"
+      },
+      {
+        "action": "Assign a mitigation owner, define 2-3 concrete actions, and review impact against sprint KPIs daily.",
+        "description": "Detected team burnout requires targeted mitigation. Apply owner-based follow-through and measurable checkpoints to prevent escalation.",
+        "evidence_source": "u2",
+        "expected_impact": "Improved sprint predictability and reduced risk concentration",
+        "priority": "high",
+        "title": "Mitigate team burnout with targeted intervention"
+      }
+    ],
+    "recommendations_zero_limit": [
+      {
+        "action": "Assign one triage owner, tag stale PRs older than 48h, and run a daily merge window until merge-rate stabilizes above target.",
+        "description": "Review throughput is constraining completion. Create a rotating reviewer schedule, set a 24-hour first-response SLA for PRs, and prioritize stale review queues.",
+        "evidence_source": "risk_signal:review_bottleneck",
+        "expected_impact": "Faster PR cycle time and lower spillover risk into next sprint",
+        "priority": "high",
+        "title": "Unblock review pipeline with SLA and reviewer rotation"
+      }
+    ],
+    "risks": [
+      {
+        "affected_issues": [],
+        "description": "Low predicted completion probability indicates sprint delivery risk.",
+        "risk_type": "completion_risk",
+        "severity": 0.8
+      },
+      {
+        "affected_issues": [],
+        "description": "Current closure pace is below required sprint velocity.",
+        "risk_type": "velocity_gap",
+        "severity": 0.8
+      },
+      {
+        "affected_issues": [],
+        "description": "Pull request merge rate is low, indicating possible review bottlenecks.",
+        "risk_type": "review_bottleneck",
+        "severity": 0.6
+      }
+    ],
+    "risks_empty": [
+      {
+        "affected_issues": [],
+        "description": "Insufficient stable signals; monitoring risk conservatively.",
+        "risk_type": "execution_uncertainty",
+        "severity": 0.4
+      }
+    ]
+  },
+  "lora": {
+    "metrics": {
+      "adapter_id": "lora_org_repo_<STAMP>",
+      "f1_after": 0.8700000000000001,
+      "f1_before": 0.8,
+      "f1_improvement": 0.07000000000000006,
+      "status": "complete",
+      "training_loss": 0.25,
+      "training_samples": 6,
+      "training_time_seconds": 120.0,
+      "validation_loss": 0.28
+    },
+    "no_drift_tracker": {
+      "default": {
+        "baseline_f1": 0.3,
+        "current_f1": 0.3,
+        "drift_detected": false,
+        "drift_magnitude": 0.0,
+        "last_updated": "<TS>",
+        "num_observations": 1,
+        "project_id": "default"
+      }
+    },
+    "tracker": {
+      "org/repo": {
+        "baseline_f1": 0.8,
+        "current_f1": 0.4,
+        "drift_detected": true,
+        "drift_magnitude": 0.4,
+        "last_updated": "<TS>",
+        "num_observations": 5,
+        "project_id": "org/repo"
+      }
+    },
+    "triggered": true
+  },
+  "narrative": "# Sprint Intelligence Report\n\n## Executive Summary\n- **Completion Probability**: 61%\n- **Sprint Health**: At_Risk\n- **Model Confidence**: 0.70\n- **Composite Health Score**: 52.3/100\n- **Cross-Repo Dependency Risk**: 10.0/100\n- **Key Signals**:\n  - one\n  - two\n\n## Why The Model Reached This Forecast\nbecause\n\n## Historical Pattern Match (RAG)\nForecast grounded in **1** similar historical sprint cases. Top matches and risk posture:\n\n- **s1** () \u2014 similarity: 0.50, risk score: 0.00, at-risk: False\n\n## Detailed Risk Breakdown\n- **X** (severity: 0.5/1.0)\n  d\n  Affected issues: 1\n\n## Detailed Recommendations\n- **Low** [LOW]\n  Why: d\n  Action: a\n  Expected impact: i\n- **High** [HIGH]\n  Why: d\n  Action: b\n  Expected impact: i\n  Evidence source: e\n\n## Immediate 48-Hour Execution Plan\n1. **High** \u2014 b\n2. **Low** \u2014 a\n\n## Citations\n- https://x\n",
+  "synthetic": {
+    "count": 3,
+    "validation": {
+      "count_generated": 3,
+      "realism_score": 1.0,
+      "validation_results": [
+        {
+          "drift_percent": 50.0,
+          "is_similar": "True",
+          "ks_statistic": 0.6666666666666666,
+          "metric_name": "issue_resolution_rate",
+          "p_value": 0.6,
+          "real_mean": 0.20000000000000004,
+          "synthetic_mean": 0.10000000000000002
+        },
+        {
+          "drift_percent": 0.0,
+          "is_similar": "True",
+          "ks_statistic": 0.0,
+          "metric_name": "pr_merge_rate",
+          "p_value": 1.0,
+          "real_mean": 0.5,
+          "synthetic_mean": 0.5
+        }
+      ],
+      "validation_threshold": 0.05
+    }
+  }
+}

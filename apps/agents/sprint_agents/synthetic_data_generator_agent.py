@@ -12,16 +12,43 @@ Targets Objective 3: Synthetic Data Generation for Cold-Start Organizations
   - Success metrics: KS test p > 0.05, <5% F1 gap, 5K+ scenarios
 """
 
-import json
 import logging
-import sys
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Any
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
 
-# Allow imports from project root
 from sprint_agents.state import OrchestratorState
 from sprint_agents.tools import ToolRegistry
+
+# Metrics compared between real and synthetic sprints (order is preserved in outputs).
+TRACKED_METRICS = (
+    # Activity metrics
+    "issues_opened",
+    "prs_opened",
+    "commits_count",
+    "issue_resolution_rate",
+    "pr_merge_rate",
+    # Code metrics
+    "code_changes",
+    "avg_pr_size",
+    "code_concentration",
+    # Risk indicators
+    "abandoned_prs",
+    "long_open_issues",
+    # Team metrics
+    "unique_authors",
+)
+
+
+def collect_metric_values(metric_dicts: Iterable[dict]) -> dict[str, list]:
+    """Gather numeric values of every TRACKED_METRICS key across metric dicts."""
+    values: dict[str, list] = {name: [] for name in TRACKED_METRICS}
+    for metrics in metric_dicts:
+        for metric_name in values:
+            if metric_name in metrics:
+                value = metrics[metric_name]
+                if isinstance(value, (int, float)):
+                    values[metric_name].append(float(value))
+    return values
 
 
 @dataclass
@@ -97,18 +124,7 @@ class SyntheticDataGeneratorAgent:
             # Store results in state (embedding happens in EmbeddingAgent)
             state.synthetic_sprints = synthetic_sprints
             state.synthetic_validation = {
-                "validation_results": [
-                    {
-                        "metric_name": r.metric_name,
-                        "real_mean": r.real_mean,
-                        "synthetic_mean": r.synthetic_mean,
-                        "ks_statistic": r.ks_statistic,
-                        "p_value": r.p_value,
-                        "is_similar": r.is_similar,
-                        "drift_percent": r.drift_percent,
-                    }
-                    for r in validation_results
-                ],
+                "validation_results": [asdict(r) for r in validation_results],
                 "realism_score": realism_score,
                 "count_generated": len(synthetic_sprints),
                 "validation_threshold": 0.05,  # p > 0.05 for similarity
@@ -156,38 +172,12 @@ class SyntheticDataGeneratorAgent:
         Returns dict mapping metric_name -> list of observed values.
         Used for KS test comparison.
         """
-        metrics_dict: dict[str, list] = {
-            # Activity metrics
-            "issues_opened": [],
-            "prs_opened": [],
-            "commits_count": [],
-            "issue_resolution_rate": [],
-            "pr_merge_rate": [],
-            # Code metrics
-            "code_changes": [],
-            "avg_pr_size": [],
-            "code_concentration": [],
-            # Risk indicators
-            "abandoned_prs": [],
-            "long_open_issues": [],
-            # Team metrics
-            "unique_authors": [],
-        }
-
-        # Extract from processed_data (flattened feature vectors or raw sprints)
-        if state.processed_data:
-            for sprint in state.processed_data:
-                if isinstance(sprint, dict):
-                    metrics = sprint.get("metrics", {})
-                    if metrics:
-                        # Collect observable metrics
-                        for metric_name in metrics_dict:
-                            if metric_name in metrics:
-                                value = metrics[metric_name]
-                                if isinstance(value, (int, float)):
-                                    metrics_dict[metric_name].append(float(value))
-
-        return metrics_dict
+        sprints = state.processed_data or []
+        return collect_metric_values(
+            sprint.get("metrics", {})
+            for sprint in sprints
+            if isinstance(sprint, dict) and sprint.get("metrics", {})
+        )
 
     # ================================================================ #
     #  Synthetic Sprint Generation                                    #
@@ -251,28 +241,9 @@ class SyntheticDataGeneratorAgent:
         """
         results: list[ValidationResult] = []
 
-        # Extract synthetic metrics
-        synthetic_metrics: dict[str, list] = {
-            "issues_opened": [],
-            "prs_opened": [],
-            "commits_count": [],
-            "issue_resolution_rate": [],
-            "pr_merge_rate": [],
-            "code_changes": [],
-            "avg_pr_size": [],
-            "code_concentration": [],
-            "abandoned_prs": [],
-            "long_open_issues": [],
-            "unique_authors": [],
-        }
-
-        for sprint in synthetic_sprints:
-            metrics = sprint.get("metrics", {})
-            for metric_name in synthetic_metrics:
-                if metric_name in metrics:
-                    value = metrics[metric_name]
-                    if isinstance(value, (int, float)):
-                        synthetic_metrics[metric_name].append(float(value))
+        synthetic_metrics = collect_metric_values(
+            sprint.get("metrics", {}) for sprint in synthetic_sprints
+        )
 
         # Run KS tests for each metric
         for metric_name in real_metrics:

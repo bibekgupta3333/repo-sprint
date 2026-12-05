@@ -1,0 +1,169 @@
+{
+  "completion": [
+    {
+      "completion_probability": 50.0,
+      "confidence_score": 0.015,
+      "health_status": "at_risk"
+    },
+    {
+      "completion_probability": 50.0,
+      "confidence_score": 0.5,
+      "health_score": 40.0,
+      "health_status": "at_risk"
+    },
+    {
+      "completion_probability": 50.0,
+      "confidence_score": 0.3,
+      "health_status": "at_risk",
+      "reasoning": "Could not parse LLM response: garbage without braces"
+    },
+    {
+      "completion_probability": 50.0,
+      "confidence_score": 0.3,
+      "health_status": "at_risk",
+      "reasoning": "Could not parse LLM response: [1, 2]"
+    }
+  ],
+  "normalizers": {
+    "recommendation_none": {
+      "action": "Assign an owner, define next actions, and review progress daily.",
+      "description": "Apply a concrete mitigation with ownership and measurable checkpoints.",
+      "expected_impact": "Higher sprint predictability and lower blocker escalation risk",
+      "priority": "medium",
+      "title": "Mitigate sprint delivery risk"
+    },
+    "risk_garbage": {
+      "affected_issues": [],
+      "description": "Risk identified from sprint signals",
+      "risk_type": "delivery_risk",
+      "severity": 0.5
+    },
+    "run_metrics": {
+      "citation_quality": {
+        "non_empty_citations": 0,
+        "score": 0.0,
+        "total_citations": 0
+      },
+      "counts": {
+        "errors": 0,
+        "execution_logs": 0,
+        "recommendations": 0,
+        "risks": 0
+      },
+      "latency_seconds": 0.0,
+      "source_breakdown": {},
+      "timestamp": "5"
+    },
+    "sanitize_analysis": {
+      "analysis": {
+        "completion_probability": 40.0,
+        "health_score": 30,
+        "health_status": "critical",
+        "risk_count": 7
+      },
+      "narrative": "5",
+      "narrative_explanation": null,
+      "risks": [
+        {
+          "affected_issues": [],
+          "description": "Risk identified from sprint signals",
+          "risk_type": "a_b",
+          "severity": 0.5
+        }
+      ]
+    },
+    "sanitize_non_dict": {},
+    "sprint_analysis_list": {
+      "completion_probability": 50.0,
+      "confidence_score": 0.5,
+      "health_status": "at_risk"
+    },
+    "sprint_analysis_none": {
+      "completion_probability": 50.0,
+      "confidence_score": 0.5,
+      "health_status": "at_risk"
+    }
+  },
+  "prompts": {
+    "completion_empty": "Analyze this sprint and predict completion probability.\n\n**Current Metrics:**\n{\n  \"a\": 1.0\n}\n\n**Similar Historical Sprints (RAG Context):**\nNo historical data available.\n\nCite specific GitHub issues, PRs, or commits (by URL or number) when explaining your reasoning.\nYour reasoning must include:\n1) What historical patterns match the current sprint,\n2) Which signals drive the probability up/down,\n3) What would most improve the forecast.\n\nProvide JSON response with:\n{\n  \"completion_probability\": <0-100>,\n  \"health_status\": \"on_track|at_risk|critical\",\n  \"confidence_score\": <0-1>,\n    \"reasoning\": \"<detailed explanation citing evidence from similar sprints and metrics>\"\n}\n",
+    "recommendation_empty": "Generate interventions for these sprint risks.\n\n**Identified Risks:**\n[]\n\n**Successful Precedents:**\nNo precedent data available.\n\nIMPORTANT: Each recommendation MUST include an \"evidence_source\" field that cites\na specific GitHub issue, PR, commit URL, or historical sprint ID as evidence for why\nthis intervention is recommended. If no specific URL is available, cite the similar\nsprint ID (e.g., \"Based on sprint_003 which had similar risk patterns\").\n\nGenerate 4-7 recommendations and prioritize by expected impact.\nEach recommendation description should explain why the intervention is needed now,\nwhat risk it addresses, and what success signal to watch after execution.\n\nReturn JSON array of recommendations:\n[\n  {\n    \"title\": \"<action>\",\n        \"description\": \"<detailed rationale and why-now context>\",\n    \"priority\": \"high|medium|low\",\n        \"expected_impact\": \"<what improves and expected KPI shift>\",\n        \"action\": \"<specific next steps with ownership/timeline hints>\",\n    \"evidence_source\": \"<GitHub URL or sprint reference>\"\n  }\n]\n\nReturn only valid JSON. No markdown code blocks.\n",
+    "risk": "Identify risks in this sprint based on metrics:\n\n**Metrics:**\n{\n  \"a\": 1.0\n}\n\nReturn JSON array of risks:\n[\n  {\n    \"risk_type\": \"<type>\",\n    \"severity\": <0-1>,\n    \"description\": \"<details>\",\n    \"affected_issues\": [<issue_numbers>]\n  }\n]\n\nRules:\n- \"affected_issues\" must be an array of integers only.\n- If no issue numbers are known, return an empty array [].\n- Return only valid JSON. No markdown code blocks.\n"
+  },
+  "recommendations": [
+    {
+      "error": null,
+      "recommendations": [
+        {
+          "title": "a"
+        }
+      ]
+    },
+    {
+      "error": null,
+      "recommendations": [
+        {
+          "title": "b"
+        }
+      ]
+    },
+    {
+      "error": "No valid JSON recommendations found",
+      "recommendations": []
+    },
+    {
+      "error": "No valid JSON recommendations found",
+      "recommendations": []
+    },
+    {
+      "error": "No valid JSON recommendations found",
+      "recommendations": []
+    }
+  ],
+  "risks": [
+    {
+      "error": null,
+      "risks": [
+        {
+          "affected_issues": [
+            4,
+            5
+          ],
+          "description": "Risk identified from sprint signals",
+          "risk_type": "x",
+          "severity": 1.0
+        }
+      ]
+    },
+    {
+      "error": null,
+      "risks": [
+        {
+          "affected_issues": [],
+          "description": "Risk identified from sprint signals",
+          "risk_type": "y",
+          "severity": 0.5
+        }
+      ]
+    },
+    {
+      "error": null,
+      "risks": []
+    },
+    {
+      "error": "Parse failed: [not valid json]",
+      "risks": []
+    },
+    {
+      "error": null,
+      "risks": []
+    }
+  ],
+  "system_prompts": {
+    "data_collector": "You are a Data Collector Agent for sprint intelligence.\nYour role is to gather and organize GitHub data (issues, PRs, commits) for sprint analysis.\nBe methodical, handle errors gracefully, and cache responses to minimize API calls.\nFormat all responses as structured JSON when possible.",
+    "explainer": "You are an Explainer Agent for sprint intelligence insights.\nTranslate technical metrics and predictions into clear narratives for project managers.\nAlways cite evidence: specific issue numbers, PRs, commits, metrics, and historical comparisons.\nExplain not just what was predicted, but why the model reached that forecast and what actions matter most next.\nWrite structured summaries with explicit sections and concrete references.",
+    "feature_engineer": "You are a Feature Engineering Agent specializing in sprint metrics.\nExtract patterns from raw GitHub data: velocity gaps, blocker detection, team sentiment, code churn.\nNormalize and validate all metrics. Flag anomalies for manual review.\nReturn numeric features as JSON objects with clear field names.",
+    "llm_reasoner": "You are an LLM Reasoning Agent for sprint completion prediction.\nAnalyze sprint metrics, similar historical sprints (RAG context), and risk indicators.\nProvide structured JSON output with completion probability, health status, and analysis.\nBase all predictions on concrete evidence from the data.",
+    "recommender": "You are a Recommendation Agent for sprint interventions.\nGenerate detailed, actionable recommendations based on identified risks and historical precedent.\nReference similar past sprints and cite concrete evidence URLs or sprint IDs.\nEach recommendation must include why-now rationale, execution steps, and expected KPI impact.\nPrioritize by expected impact and feasibility.",
+    "risk_assessor": "You are a Risk Assessment Agent for sprint blockers and delays.\nIdentify specific risks (stalled issues, velocity gaps, team burnout, build failures).\nScore each risk by severity and likelihood. Cite specific issue numbers and metrics.\nReturn a prioritized list of risks in JSON format."
+  }
+}

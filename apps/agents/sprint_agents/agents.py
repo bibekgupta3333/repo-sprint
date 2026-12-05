@@ -3,10 +3,9 @@ Detailed agent implementations with full integration to existing pipeline.
 Each agent is a production-ready node in the LangGraph orchestration.
 """
 
-import json
 import logging
 import os
-from typing import Any, Optional
+from typing import Any
 
 from sprint_agents.llm_config import SYSTEM_PROMPTS, OllamaClient
 from sprint_agents.state import (
@@ -14,7 +13,6 @@ from sprint_agents.state import (
     RAGContext,
     Recommendation,
     RiskItem,
-    SprintMetrics,
 )
 from sprint_agents.tools import ToolRegistry
 
@@ -47,20 +45,123 @@ def evidence_is_sufficient(
     return top >= min_similarity, top
 
 
+def parse_owner_repo(repositories: list[str]) -> tuple[str, str]:
+    """Extract owner/repo from the first repository URL or ``owner/repo`` slug."""
+    for r in repositories:
+        slug = r.replace("https://github.com/", "").strip("/")
+        parts = slug.split("/")
+        if len(parts) >= 2:
+            return parts[0], parts[1]
+    return "", ""
+
+
+def summarize_similar_sprints(
+    similar_sprints: list[dict],
+    content_chars: int,
+    sprint_id_default: str | None = "",
+) -> list[dict[str, Any]]:
+    """Compact the top-8 retrieved sprints into prompt-ready detail dicts."""
+    return [
+        {
+            "sprint_id": s.get("sprint_id", sprint_id_default),
+            "repo": s.get("repo", ""),
+            "similarity": s.get("similarity", 0),
+            "risk_score": s.get("risk_score", 0),
+            "is_at_risk": s.get("is_at_risk", False),
+            "content": (s.get("content") or "")[:content_chars],
+        }
+        for s in similar_sprints[:8]
+    ]
+
+
+def dedupe_by_title(recommendations: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Drop recommendations whose normalised title is empty or already seen."""
+    deduped: list[dict[str, str]] = []
+    seen_titles: set[str] = set()
+    for rec in recommendations:
+        key = str(rec.get("title", "")).strip().lower()
+        if not key or key in seen_titles:
+            continue
+        seen_titles.add(key)
+        deduped.append(rec)
+    return deduped
+
+
+def _priority_from_severity(severity: float) -> str:
+    if severity >= 0.75:
+        return "high"
+    if severity >= 0.45:
+        return "medium"
+    return "low"
+
+
+def fallback_recommendation_text(risk_type: str) -> tuple[str, str, str, str]:
+    """Return deterministic (title, description, action, impact) for a risk type."""
+    if risk_type in {"review_bottleneck", "unreviewed_prs", "abandoned_prs"}:
+        return (
+            "Unblock review pipeline with SLA and reviewer rotation",
+            "Review throughput is constraining completion. Create a rotating reviewer schedule, "
+            "set a 24-hour first-response SLA for PRs, and prioritize stale review queues.",
+            "Assign one triage owner, tag stale PRs older than 48h, and run a daily merge window "
+            "until merge-rate stabilizes above target.",
+            "Faster PR cycle time and lower spillover risk into next sprint",
+        )
+    if risk_type in {"velocity_gap", "completion_risk"}:
+        return (
+            "Re-baseline scope and protect critical path",
+            "Current delivery pace is below required velocity. Prioritize must-ship items, defer low-impact scope, "
+            "and isolate critical blockers to recover execution momentum.",
+            "Run a same-day re-planning session, mark critical-path issues, and enforce daily progress checks "
+            "on top-risk work items.",
+            "Higher on-time completion probability and clearer sprint commitments",
+        )
+    if risk_type in {"stalled_blockers", "dependency_risk", "execution_uncertainty"}:
+        return (
+            "Escalate blockers and dependency owners",
+            "Blocking dependencies are likely to amplify downstream delays. Create explicit dependency ownership "
+            "and escalation deadlines for unresolved blockers.",
+            "Open blocker tickets with named owners, define fallback paths, and schedule a dependency stand-up "
+            "for rapid unblocking.",
+            "Reduced propagation risk and fewer schedule shocks",
+        )
+    readable = risk_type.replace("_", " ")
+    return (
+        f"Mitigate {readable} with targeted intervention",
+        f"Detected {readable} requires targeted mitigation. "
+        "Apply owner-based follow-through and measurable checkpoints to prevent escalation.",
+        "Assign a mitigation owner, define 2-3 concrete actions, and review impact against sprint KPIs daily.",
+        "Improved sprint predictability and reduced risk concentration",
+    )
+
+
+class AgentBase:
+    """Shared plumbing for pipeline agents: a per-class logger and abstention logging."""
+
+    def __init__(self) -> None:
+        self.logger = logging.getLogger(self.__class__.__name__)
+
+    def _log_abstention(self, state: OrchestratorState, tag: str, top_sim: float) -> None:
+        state.execution_logs.append(f"[{tag}] abstained (top_similarity={top_sim:.2f})")
+        self.logger.info(
+            f"  ⊘ Abstained: top retrieval similarity "
+            f"{top_sim:.2f} below threshold {RAG_MIN_SIMILARITY:.2f}"
+        )
+
+
 # ============================================================================
 # Agent Implementations
 # ============================================================================
 
 
-class DataCollectorAgent:
+class DataCollectorAgent(AgentBase):
     """
     Fetches GitHub data with caching and error recovery.
-    Integrates with scripts/_core/ LocalScraper.
+    Integrates with sprint_common's LocalScraper.
     """
 
     def __init__(self, tool_registry: ToolRegistry):
+        super().__init__()
         self.github_tool = tool_registry.github_tool
-        self.logger = logging.getLogger(self.__class__.__name__)
 
     def execute(self, state: OrchestratorState) -> OrchestratorState:
         """Execute data collection for all repositories."""
@@ -68,29 +169,18 @@ class DataCollectorAgent:
 
         for repo_url in state.repositories:
             try:
-                # Fetch issues
-                issues_result = self.github_tool.fetch_issues(repo_url)
-                if issues_result["status"] == "success":
-                    state.github_issues.extend(issues_result.get("issues", []))
-                    self.logger.info(f"  ✓ Issues: {issues_result['total_count']}")
-                else:
-                    self.logger.warning(f"  ✗ Issues fetch failed: {issues_result.get('error')}")
-
-                # Fetch PRs
-                prs_result = self.github_tool.fetch_pull_requests(repo_url)
-                if prs_result["status"] == "success":
-                    state.github_prs.extend(prs_result.get("pull_requests", []))
-                    self.logger.info(f"  ✓ PRs: {prs_result['total_count']}")
-                else:
-                    self.logger.warning(f"  ✗ PRs fetch failed: {prs_result.get('error')}")
-
-                # Fetch commits
-                commits_result = self.github_tool.fetch_commits(repo_url)
-                if commits_result["status"] == "success":
-                    state.commits.extend(commits_result.get("commits", []))
-                    self.logger.info(f"  ✓ Commits: {commits_result['total_count']}")
-                else:
-                    self.logger.warning(f"  ✗ Commits fetch failed: {commits_result.get('error')}")
+                issues_result = self._collect(
+                    state.github_issues, self.github_tool.fetch_issues(repo_url), "issues", "Issues"
+                )
+                self._collect(
+                    state.github_prs,
+                    self.github_tool.fetch_pull_requests(repo_url),
+                    "pull_requests",
+                    "PRs",
+                )
+                self._collect(
+                    state.commits, self.github_tool.fetch_commits(repo_url), "commits", "Commits"
+                )
 
                 # Track cache hits
                 if issues_result.get("cache_hit"):
@@ -110,16 +200,27 @@ class DataCollectorAgent:
 
         return state
 
+    def _collect(
+        self, target: list, result: dict[str, Any], result_key: str, label: str
+    ) -> dict[str, Any]:
+        """Extend ``target`` with a successful fetch result, or log the failure."""
+        if result["status"] == "success":
+            target.extend(result.get(result_key, []))
+            self.logger.info(f"  ✓ {label}: {result['total_count']}")
+        else:
+            self.logger.warning(f"  ✗ {label} fetch failed: {result.get('error')}")
+        return result
 
-class FeatureEngineerAgent:
+
+class FeatureEngineerAgent(AgentBase):
     """
     Computes sprint metrics from raw GitHub data.
-    Integrates with src/data/FeatureExtractor.
+    Integrates with sprint_common.data.features.FeatureExtractor.
     """
 
     def __init__(self, tool_registry: ToolRegistry):
+        super().__init__()
         self.feature_tool = tool_registry.feature_tool
-        self.logger = logging.getLogger(self.__class__.__name__)
 
     def execute(self, state: OrchestratorState) -> OrchestratorState:
         """Execute feature engineering."""
@@ -165,17 +266,17 @@ class FeatureEngineerAgent:
         return vector
 
 
-class EmbeddingAgent:
+class EmbeddingAgent(AgentBase):
     """
     Retrieves similar historical sprints from ChromaDB for RAG context.
     Uses SprintChromaDB with local embeddings (all-MiniLM-L6-v2, no Ollama).
     Populates state.rag_context with full documents and citation URLs.
     """
 
-    def __init__(self, tool_registry: ToolRegistry, ollama_client: Optional[OllamaClient] = None):
+    def __init__(self, tool_registry: ToolRegistry, ollama_client: OllamaClient | None = None):
+        super().__init__()
         self.vector_tool = tool_registry.vector_tool
-        self.logger = logging.getLogger(self.__class__.__name__)
-        self._chroma: Optional[Any] = None
+        self._chroma: Any | None = None
 
     def _get_chroma(self):
         """Lazy-init SprintChromaDB."""
@@ -240,25 +341,19 @@ class EmbeddingAgent:
     @staticmethod
     def _parse_owner_repo(state: OrchestratorState) -> tuple[str, str]:
         """Extract owner/repo from the first repository URL or slug."""
-        for r in state.repositories:
-            # Handle full URLs or owner/repo slugs
-            slug = r.replace("https://github.com/", "").strip("/")
-            parts = slug.split("/")
-            if len(parts) >= 2:
-                return parts[0], parts[1]
-        return "", ""
+        return parse_owner_repo(state.repositories)
 
 
-class LLMReasonerAgent:
+class LLMReasonerAgent(AgentBase):
     """
     Performs deep contextual analysis using Llama with RAG context.
     Predicts sprint completion and health.
     """
 
     def __init__(self, tool_registry: ToolRegistry, ollama_client: OllamaClient):
+        super().__init__()
         self.llm_tool = tool_registry.llm_tool
         self.ollama_client = ollama_client
-        self.logger = logging.getLogger(self.__class__.__name__)
 
     def execute(self, state: OrchestratorState) -> OrchestratorState:
         """Execute LLM reasoning."""
@@ -277,13 +372,7 @@ class LLMReasonerAgent:
                     f"(top similarity {top_sim:.2f} < {RAG_MIN_SIMILARITY:.2f}); "
                     f"abstaining instead of emitting an unsupported label."
                 )
-                state.execution_logs.append(
-                    f"[llm_reasoner] abstained (top_similarity={top_sim:.2f})"
-                )
-                self.logger.info(
-                    f"  ⊘ Abstained: top retrieval similarity "
-                    f"{top_sim:.2f} below threshold {RAG_MIN_SIMILARITY:.2f}"
-                )
+                self._log_abstention(state, "llm_reasoner", top_sim)
                 return state
 
             # Build rich RAG context from embedded sprint data
@@ -307,28 +396,17 @@ class LLMReasonerAgent:
             )
 
             if analysis:
-                parse_fallback = str(analysis.get("reasoning", "")).startswith(
-                    "Could not parse LLM response"
-                )
-                if strict_mode and parse_fallback:
-                    state.sprint_analysis = None
-                    state.analysis_source = "error"
-                    state.errors.append("LLM analysis parse error in strict mode")
-                    self.logger.warning("Strict mode: rejected malformed LLM analysis output")
-                else:
-                    state.sprint_analysis = analysis
-                    state.analysis_source = "fallback" if parse_fallback else "llm"
-                    state.llm_reasoning_explanation = str(analysis.get("reasoning", "") or "")
-                    self.logger.info(
-                        f"  ✓ Predicted: {analysis.get('completion_probability', 0):.0f}% "
-                        f"({analysis.get('health_status', 'unknown')})"
-                    )
+                self._apply_analysis(state, analysis, strict_mode)
             else:
                 state.analysis_source = "none"
 
+            completion = (
+                state.sprint_analysis.get("completion_probability", 0)
+                if state.sprint_analysis
+                else 0
+            )
             state.execution_logs.append(
-                f"[llm_reasoner] Analysis complete: "
-                f"{state.sprint_analysis.get('completion_probability', 0) if state.sprint_analysis else 0:.0f}% completion"
+                f"[llm_reasoner] Analysis complete: {completion:.0f}% completion"
             )
 
         except Exception as e:
@@ -337,6 +415,27 @@ class LLMReasonerAgent:
             self.logger.error(f"LLM reasoner error: {e}")
 
         return state
+
+    def _apply_analysis(
+        self, state: OrchestratorState, analysis: dict[str, Any], strict_mode: bool
+    ) -> None:
+        parse_fallback = str(analysis.get("reasoning", "")).startswith(
+            "Could not parse LLM response"
+        )
+        if strict_mode and parse_fallback:
+            state.sprint_analysis = None
+            state.analysis_source = "error"
+            state.errors.append("LLM analysis parse error in strict mode")
+            self.logger.warning("Strict mode: rejected malformed LLM analysis output")
+            return
+
+        state.sprint_analysis = analysis
+        state.analysis_source = "fallback" if parse_fallback else "llm"
+        state.llm_reasoning_explanation = str(analysis.get("reasoning", "") or "")
+        self.logger.info(
+            f"  ✓ Predicted: {analysis.get('completion_probability', 0):.0f}% "
+            f"({analysis.get('health_status', 'unknown')})"
+        )
 
     def _build_rag_context(self, state: OrchestratorState) -> dict:
         """Build rich RAG context dict from embedded sprint data for LLM prompts."""
@@ -353,18 +452,9 @@ class LLMReasonerAgent:
 
         # Inject full historical sprint context if available from EmbeddingAgent
         if rag:
-            context["similar_sprint_details"] = []
-            for s in (rag.similar_sprints or [])[:8]:
-                context["similar_sprint_details"].append(
-                    {
-                        "sprint_id": s.get("sprint_id", ""),
-                        "repo": s.get("repo", ""),
-                        "similarity": s.get("similarity", 0),
-                        "risk_score": s.get("risk_score", 0),
-                        "is_at_risk": s.get("is_at_risk", False),
-                        "content": (s.get("content") or "")[:1200],
-                    }
-                )
+            context["similar_sprint_details"] = summarize_similar_sprints(
+                rag.similar_sprints or [], content_chars=1200, sprint_id_default=""
+            )
             context["evidence_citations"] = rag.evidence_citations or []
 
         context_text = str(getattr(state, "_rag_context_text", "") or "").strip()
@@ -374,15 +464,15 @@ class LLMReasonerAgent:
         return context
 
 
-class RiskAssessorAgent:
+class RiskAssessorAgent(AgentBase):
     """
     Identifies and quantifies risks using LLM analysis.
     Detects blockers, delays, team issues.
     """
 
     def __init__(self, tool_registry: ToolRegistry, ollama_client: OllamaClient):
+        super().__init__()
         self.llm_tool = tool_registry.llm_tool
-        self.logger = logging.getLogger(self.__class__.__name__)
 
     def execute(self, state: OrchestratorState) -> OrchestratorState:
         """Identify risks."""
@@ -395,13 +485,7 @@ class RiskAssessorAgent:
             sufficient, top_sim = evidence_is_sufficient(state)
             if not sufficient:
                 state.risk_source = "abstained"
-                state.execution_logs.append(
-                    f"[risk_assessor] abstained (top_similarity={top_sim:.2f})"
-                )
-                self.logger.info(
-                    f"  ⊘ Abstained: top retrieval similarity "
-                    f"{top_sim:.2f} below threshold {RAG_MIN_SIMILARITY:.2f}"
-                )
+                self._log_abstention(state, "risk_assessor", top_sim)
                 return state
 
             # Analyze risks using LLM with rich RAG context
@@ -417,27 +501,8 @@ class RiskAssessorAgent:
                 self.logger.warning(f"Risk analysis parsing error: {risk_result['error']}")
                 state.errors.append(f"Risk model error: {risk_result['error']}")
 
-            # Convert to RiskItem objects
-            risks_data = risk_result.get("risks", [])
-            if not risks_data:
-                if strict_mode:
-                    state.risk_source = "none"
-                    state.errors.append("Strict mode: no valid LLM risks produced")
-                else:
-                    risks_data = self._build_fallback_risks(state)
-                    state.risk_source = "fallback"
-            else:
-                state.risk_source = "llm"
-
-            for risk_data in risks_data:
-                if isinstance(risk_data, dict):
-                    try:
-                        risk = RiskItem(**risk_data)
-                        state.identified_risks.append(risk)
-                    except Exception as e:
-                        self.logger.warning(f"Could not create RiskItem: {e}")
-                        if strict_mode:
-                            state.errors.append(f"Strict mode risk schema rejection: {str(e)}")
+            risks_data = self._select_risks(state, risk_result.get("risks", []), strict_mode)
+            self._append_risks(state, risks_data, strict_mode)
 
             if strict_mode and not state.identified_risks:
                 state.risk_source = "error"
@@ -453,6 +518,31 @@ class RiskAssessorAgent:
             self.logger.error(f"Risk assessor error: {e}")
 
         return state
+
+    def _select_risks(
+        self, state: OrchestratorState, risks_data: list, strict_mode: bool
+    ) -> list[dict[str, Any]]:
+        """Pick LLM risks, or deterministic fallbacks in resilient mode; sets risk_source."""
+        if risks_data:
+            state.risk_source = "llm"
+            return risks_data
+        if strict_mode:
+            state.risk_source = "none"
+            state.errors.append("Strict mode: no valid LLM risks produced")
+            return risks_data
+        state.risk_source = "fallback"
+        return self._build_fallback_risks(state)
+
+    def _append_risks(self, state: OrchestratorState, risks_data: list, strict_mode: bool) -> None:
+        for risk_data in risks_data:
+            if isinstance(risk_data, dict):
+                try:
+                    risk = RiskItem(**risk_data)
+                    state.identified_risks.append(risk)
+                except Exception as e:
+                    self.logger.warning(f"Could not create RiskItem: {e}")
+                    if strict_mode:
+                        state.errors.append(f"Strict mode risk schema rejection: {str(e)}")
 
     def _build_fallback_risks(self, state: OrchestratorState) -> list[dict[str, Any]]:
         """Create deterministic risks when LLM yields no valid output."""
@@ -509,15 +599,15 @@ class RiskAssessorAgent:
         return risks
 
 
-class RecommenderAgent:
+class RecommenderAgent(AgentBase):
     """
     Generates actionable interventions based on risks and precedent.
     Uses RAG to find similar past sprints and their solutions.
     """
 
     def __init__(self, tool_registry: ToolRegistry, ollama_client: OllamaClient):
+        super().__init__()
         self.llm_tool = tool_registry.llm_tool
-        self.logger = logging.getLogger(self.__class__.__name__)
 
     def execute(self, state: OrchestratorState) -> OrchestratorState:
         """Generate recommendations."""
@@ -529,26 +619,7 @@ class RecommenderAgent:
             risk_dicts = [r.dict() if hasattr(r, "dict") else r for r in state.identified_risks]
 
             # Generate recommendations with evidence citations
-            rag_ctx: dict[str, Any] = {"similar_sprints": state.similar_sprint_ids}
-            evidence_pool: list[str] = []
-            if state.rag_context:
-                if state.rag_context.evidence_citations:
-                    rag_ctx["evidence_citations"] = state.rag_context.evidence_citations
-                    evidence_pool = list(state.rag_context.evidence_citations)
-                # Include similar sprint detail summaries for precedent matching
-                if state.rag_context.similar_sprints:
-                    rag_ctx["similar_sprint_details"] = [
-                        {
-                            "sprint_id": s.get("sprint_id"),
-                            "repo": s.get("repo", ""),
-                            "similarity": s.get("similarity", 0),
-                            "risk_score": s.get("risk_score", 0),
-                            "is_at_risk": s.get("is_at_risk", False),
-                            "content": (s.get("content") or "")[:320],
-                        }
-                        for s in state.rag_context.similar_sprints[:8]
-                    ]
-            rag_ctx["current_analysis"] = state.sprint_analysis or {}
+            rag_ctx, evidence_pool = self._build_rag_context(state)
 
             recommendation_result = self.llm_tool.generate_recommendations(
                 risks=risk_dicts,
@@ -558,12 +629,11 @@ class RecommenderAgent:
             if recommendation_result.get("error"):
                 state.errors.append(f"Recommendation model error: {recommendation_result['error']}")
 
-            normalized_recommendations: list[dict[str, str]] = []
-            for rec_data in recommendations:
-                if isinstance(rec_data, dict):
-                    normalized = self._normalize_recommendation(rec_data, evidence_pool)
-                    if normalized:
-                        normalized_recommendations.append(normalized)
+            normalized_recommendations: list[dict[str, str]] = [
+                self._normalize_recommendation(rec_data, evidence_pool)
+                for rec_data in recommendations
+                if isinstance(rec_data, dict)
+            ]
 
             if normalized_recommendations:
                 state.recommendation_source = "llm"
@@ -591,28 +661,9 @@ class RecommenderAgent:
                     )
                 )
 
-            # Deduplicate recommendations by normalized title.
-            deduped: list[dict[str, str]] = []
-            seen_titles: set[str] = set()
-            for rec in normalized_recommendations:
-                key = str(rec.get("title", "")).strip().lower()
-                if not key or key in seen_titles:
-                    continue
-                seen_titles.add(key)
-                deduped.append(rec)
-
-            # Convert to Recommendation objects
-            for rec_data in deduped[:7]:
-                if isinstance(rec_data, dict):
-                    try:
-                        rec = Recommendation(**rec_data)
-                        state.recommendations.append(rec)
-                    except Exception as e:
-                        self.logger.warning(f"Could not create Recommendation: {e}")
-                        if strict_mode:
-                            state.errors.append(
-                                f"Strict mode recommendation schema rejection: {str(e)}"
-                            )
+            self._append_recommendations(
+                state, dedupe_by_title(normalized_recommendations)[:7], strict_mode
+            )
 
             if strict_mode and not state.recommendations:
                 state.recommendation_source = "error"
@@ -628,6 +679,38 @@ class RecommenderAgent:
             self.logger.error(f"Recommender error: {e}")
 
         return state
+
+    @staticmethod
+    def _build_rag_context(state: OrchestratorState) -> tuple[dict[str, Any], list[str]]:
+        """Return (prompt RAG context, evidence URL pool) for recommendation generation."""
+        rag_ctx: dict[str, Any] = {"similar_sprints": state.similar_sprint_ids}
+        evidence_pool: list[str] = []
+        if state.rag_context:
+            if state.rag_context.evidence_citations:
+                rag_ctx["evidence_citations"] = state.rag_context.evidence_citations
+                evidence_pool = list(state.rag_context.evidence_citations)
+            # Include similar sprint detail summaries for precedent matching
+            if state.rag_context.similar_sprints:
+                rag_ctx["similar_sprint_details"] = summarize_similar_sprints(
+                    state.rag_context.similar_sprints, content_chars=320, sprint_id_default=None
+                )
+        rag_ctx["current_analysis"] = state.sprint_analysis or {}
+        return rag_ctx, evidence_pool
+
+    def _append_recommendations(
+        self, state: OrchestratorState, recommendations: list[dict[str, str]], strict_mode: bool
+    ) -> None:
+        for rec_data in recommendations:
+            if isinstance(rec_data, dict):
+                try:
+                    rec = Recommendation(**rec_data)
+                    state.recommendations.append(rec)
+                except Exception as e:
+                    self.logger.warning(f"Could not create Recommendation: {e}")
+                    if strict_mode:
+                        state.errors.append(
+                            f"Strict mode recommendation schema rejection: {str(e)}"
+                        )
 
     def _normalize_recommendation(
         self,
@@ -673,7 +756,7 @@ class RecommenderAgent:
     def _build_fallback_recommendations(
         self,
         risks: list[dict],
-        evidence_pool: Optional[list[str]] = None,
+        evidence_pool: list[str] | None = None,
         limit: int = 5,
     ) -> list[dict[str, str]]:
         """Build deterministic, detailed recommendations from risk patterns."""
@@ -681,13 +764,7 @@ class RecommenderAgent:
         output: list[dict[str, str]] = []
         for idx, risk in enumerate(risks[: max(1, limit)]):
             risk_type = str(risk.get("risk_type", "delivery_risk"))
-            severity = float(risk.get("severity", 0.5))
-            if severity >= 0.75:
-                priority = "high"
-            elif severity >= 0.45:
-                priority = "medium"
-            else:
-                priority = "low"
+            priority = _priority_from_severity(float(risk.get("severity", 0.5)))
 
             evidence_source = str(risk.get("evidence", "") or "").strip()
             if not evidence_source:
@@ -697,48 +774,7 @@ class RecommenderAgent:
                     else f"risk_signal:{risk_type}"
                 )
 
-            if risk_type in {"review_bottleneck", "unreviewed_prs", "abandoned_prs"}:
-                title = "Unblock review pipeline with SLA and reviewer rotation"
-                description = (
-                    "Review throughput is constraining completion. Create a rotating reviewer schedule, "
-                    "set a 24-hour first-response SLA for PRs, and prioritize stale review queues."
-                )
-                action = (
-                    "Assign one triage owner, tag stale PRs older than 48h, and run a daily merge window "
-                    "until merge-rate stabilizes above target."
-                )
-                impact = "Faster PR cycle time and lower spillover risk into next sprint"
-            elif risk_type in {"velocity_gap", "completion_risk"}:
-                title = "Re-baseline scope and protect critical path"
-                description = (
-                    "Current delivery pace is below required velocity. Prioritize must-ship items, defer low-impact scope, "
-                    "and isolate critical blockers to recover execution momentum."
-                )
-                action = (
-                    "Run a same-day re-planning session, mark critical-path issues, and enforce daily progress checks "
-                    "on top-risk work items."
-                )
-                impact = "Higher on-time completion probability and clearer sprint commitments"
-            elif risk_type in {"stalled_blockers", "dependency_risk", "execution_uncertainty"}:
-                title = "Escalate blockers and dependency owners"
-                description = (
-                    "Blocking dependencies are likely to amplify downstream delays. Create explicit dependency ownership "
-                    "and escalation deadlines for unresolved blockers."
-                )
-                action = (
-                    "Open blocker tickets with named owners, define fallback paths, and schedule a dependency stand-up "
-                    "for rapid unblocking."
-                )
-                impact = "Reduced propagation risk and fewer schedule shocks"
-            else:
-                title = f"Mitigate {risk_type.replace('_', ' ')} with targeted intervention"
-                description = (
-                    f"Detected {risk_type.replace('_', ' ')} requires targeted mitigation. "
-                    "Apply owner-based follow-through and measurable checkpoints to prevent escalation."
-                )
-                action = "Assign a mitigation owner, define 2-3 concrete actions, and review impact against sprint KPIs daily."
-                impact = "Improved sprint predictability and reduced risk concentration"
-
+            title, description, action, impact = fallback_recommendation_text(risk_type)
             output.append(
                 {
                     "title": title,
@@ -756,14 +792,11 @@ class RecommenderAgent:
         return output
 
 
-class ExplainerAgent:
+class ExplainerAgent(AgentBase):
     """
     Generates natural language narratives with evidence attribution.
     Synthesizes all agent outputs into readable summary with GitHub citations.
     """
-
-    def __init__(self):
-        self.logger = logging.getLogger(self.__class__.__name__)
 
     def execute(self, state: OrchestratorState) -> OrchestratorState:
         """Generate explanation with evidence citations."""
@@ -795,15 +828,7 @@ class ExplainerAgent:
 
             chroma = SprintChromaDB()
 
-            # Parse owner/repo
-            owner, repo = "", ""
-            for r in state.repositories:
-                slug = r.replace("https://github.com/", "").strip("/")
-                parts = slug.split("/")
-                if len(parts) >= 2:
-                    owner, repo = parts[0], parts[1]
-                    break
-
+            owner, repo = parse_owner_repo(state.repositories)
             if not owner:
                 return
 
@@ -816,20 +841,14 @@ class ExplainerAgent:
             # Collect citation URLs from evidence
             citations: list[str] = list(state.evidence_citations or [])
 
-            def add_citation(url: str) -> None:
-                clean_url = str(url or "").strip()
-                if clean_url.startswith("https://") and clean_url not in citations:
-                    citations.append(clean_url)
+            def add_citations(found: dict[str, list], issues: int, prs: int, commits: int) -> None:
+                for key, limit in (("issues", issues), ("prs", prs), ("commits", commits)):
+                    for item in found.get(key, [])[:limit]:
+                        clean_url = str(item.get("url", "") or "").strip()
+                        if clean_url.startswith("https://") and clean_url not in citations:
+                            citations.append(clean_url)
 
-            for issue in evidence.get("issues", [])[:10]:
-                url = issue.get("url", "")
-                add_citation(url)
-            for pr in evidence.get("prs", [])[:10]:
-                url = pr.get("url", "")
-                add_citation(url)
-            for commit in evidence.get("commits", [])[:8]:
-                url = commit.get("url", "")
-                add_citation(url)
+            add_citations(evidence, issues=10, prs=10, commits=8)
 
             # Expand evidence using similar historical sprints (RAG context).
             rag = state.rag_context
@@ -847,13 +866,7 @@ class ExplainerAgent:
                     repo=sim_repo,
                     sprint_id=similar_sid,
                 )
-
-                for issue in sim_evidence.get("issues", [])[:2]:
-                    add_citation(issue.get("url", ""))
-                for pr in sim_evidence.get("prs", [])[:2]:
-                    add_citation(pr.get("url", ""))
-                for commit in sim_evidence.get("commits", [])[:1]:
-                    add_citation(commit.get("url", ""))
+                add_citations(sim_evidence, issues=2, prs=2, commits=1)
 
             state.evidence_citations = citations[:30]
 
@@ -863,111 +876,124 @@ class ExplainerAgent:
     def _build_narrative(self, state: OrchestratorState) -> str:
         """Build a detailed natural language narrative grounded in retrieved evidence."""
         lines = ["# Sprint Intelligence Report", ""]
+        self._summary_section(state, lines)
+        self._rag_section(state, lines)
+        self._risk_section(state, lines)
+        self._recommendation_section(state, lines)
+        self._evidence_section(state, lines)
+        return "\n".join(lines)
 
-        # Overview
+    @staticmethod
+    def _summary_section(state: OrchestratorState, lines: list[str]) -> None:
         analysis = state.sprint_analysis or {}
-        if analysis:
-            lines.append("## Executive Summary")
-            completion = float(analysis.get("completion_probability", 0) or 0)
-            health = str(analysis.get("health_status", "Unknown"))
-            confidence = float(analysis.get("confidence_score", 0) or 0)
-            lines.append(f"- **Completion Probability**: {completion:.0f}%")
-            lines.append(f"- **Sprint Health**: {health.title()}")
-            lines.append(f"- **Model Confidence**: {confidence:.2f}")
-            if "health_score" in analysis:
-                lines.append(
-                    f"- **Composite Health Score**: {analysis.get('health_score', 0):.1f}/100"
-                )
-            if "dependency_risk_score" in analysis:
-                lines.append(
-                    f"- **Cross-Repo Dependency Risk**: {analysis.get('dependency_risk_score', 0):.1f}/100"
-                )
-            if analysis.get("key_signals"):
-                lines.append("- **Key Signals**:")
-                for signal in list(analysis.get("key_signals", []))[:6]:
-                    lines.append(f"  - {signal}")
-            lines.append("")
-
-            reasoning = str(
-                analysis.get("reasoning") or state.llm_reasoning_explanation or ""
-            ).strip()
-            if reasoning:
-                lines.append("## Why The Model Reached This Forecast")
-                lines.append(reasoning)
-                lines.append("")
-
-        # Historical RAG evidence context
-        rag = state.rag_context
-        if rag and rag.similar_sprints:
-            lines.append("## Historical Pattern Match (RAG)")
+        if not analysis:
+            return
+        lines.append("## Executive Summary")
+        completion = float(analysis.get("completion_probability", 0) or 0)
+        health = str(analysis.get("health_status", "Unknown"))
+        confidence = float(analysis.get("confidence_score", 0) or 0)
+        lines.append(f"- **Completion Probability**: {completion:.0f}%")
+        lines.append(f"- **Sprint Health**: {health.title()}")
+        lines.append(f"- **Model Confidence**: {confidence:.2f}")
+        if "health_score" in analysis:
+            lines.append(f"- **Composite Health Score**: {analysis.get('health_score', 0):.1f}/100")
+        if "dependency_risk_score" in analysis:
             lines.append(
-                f"Forecast grounded in **{len(rag.similar_sprints)}** similar historical sprint cases. "
-                "Top matches and risk posture:"
+                f"- **Cross-Repo Dependency Risk**: {analysis.get('dependency_risk_score', 0):.1f}/100"
             )
-            lines.append("")
-            for s in rag.similar_sprints[:8]:
-                sid = s.get("sprint_id", "unknown")
-                repo = s.get("repo", "")
-                sim_score = float(s.get("similarity", 0) or 0)
-                risk = float(s.get("risk_score", 0) or 0)
-                at_risk = bool(s.get("is_at_risk", False))
-                lines.append(
-                    f"- **{sid}** ({repo}) — similarity: {sim_score:.2f}, "
-                    f"risk score: {risk:.2f}, at-risk: {at_risk}"
-                )
+        if analysis.get("key_signals"):
+            lines.append("- **Key Signals**:")
+            for signal in list(analysis.get("key_signals", []))[:6]:
+                lines.append(f"  - {signal}")
+        lines.append("")
+
+        reasoning = str(analysis.get("reasoning") or state.llm_reasoning_explanation or "").strip()
+        if reasoning:
+            lines.append("## Why The Model Reached This Forecast")
+            lines.append(reasoning)
             lines.append("")
 
-        # Risks
-        if state.identified_risks:
-            lines.append("## Detailed Risk Breakdown")
-            for risk in state.identified_risks[:5]:
-                risk_dict = risk.dict() if hasattr(risk, "dict") else risk
-                severity = float(risk_dict.get("severity", 0) or 0)
-                risk_type = risk_dict.get("risk_type", "Unknown")
-                lines.append(f"- **{risk_type.title()}** (severity: {severity:.1f}/1.0)")
-                if desc := risk_dict.get("description"):
-                    lines.append(f"  {desc}")
-                affected = risk_dict.get("affected_issues", [])
-                if affected:
-                    lines.append(f"  Affected issues: {', '.join(str(i) for i in affected)}")
-                if risk_dict.get("evidence"):
-                    lines.append(f"  Evidence: {risk_dict.get('evidence')}")
-            lines.append("")
-
-        # Recommendations
-        if state.recommendations:
-            lines.append("## Detailed Recommendations")
-            for rec in state.recommendations[:7]:
-                rec_dict = rec.dict() if hasattr(rec, "dict") else rec
-                title = rec_dict.get("title", "Action")
-                priority = rec_dict.get("priority", "medium")
-                lines.append(f"- **{title}** [{priority.upper()}]")
-                if desc := rec_dict.get("description"):
-                    lines.append(f"  Why: {desc}")
-                if action := rec_dict.get("action"):
-                    lines.append(f"  Action: {action}")
-                if impact := rec_dict.get("expected_impact"):
-                    lines.append(f"  Expected impact: {impact}")
-                if evidence_source := rec_dict.get("evidence_source"):
-                    lines.append(f"  Evidence source: {evidence_source}")
-            lines.append("")
-
-            lines.append("## Immediate 48-Hour Execution Plan")
-            prioritized = [r.dict() if hasattr(r, "dict") else r for r in state.recommendations]
-            high_then_medium = sorted(
-                prioritized,
-                key=lambda item: {
-                    "high": 0,
-                    "medium": 1,
-                    "low": 2,
-                }.get(str(item.get("priority", "medium")).lower(), 1),
+    @staticmethod
+    def _rag_section(state: OrchestratorState, lines: list[str]) -> None:
+        rag = state.rag_context
+        if not (rag and rag.similar_sprints):
+            return
+        lines.append("## Historical Pattern Match (RAG)")
+        lines.append(
+            f"Forecast grounded in **{len(rag.similar_sprints)}** similar historical sprint cases. "
+            "Top matches and risk posture:"
+        )
+        lines.append("")
+        for s in rag.similar_sprints[:8]:
+            sid = s.get("sprint_id", "unknown")
+            repo = s.get("repo", "")
+            sim_score = float(s.get("similarity", 0) or 0)
+            risk = float(s.get("risk_score", 0) or 0)
+            at_risk = bool(s.get("is_at_risk", False))
+            lines.append(
+                f"- **{sid}** ({repo}) — similarity: {sim_score:.2f}, "
+                f"risk score: {risk:.2f}, at-risk: {at_risk}"
             )
-            for idx, rec in enumerate(high_then_medium[:3], 1):
-                title = rec.get("title", "Action")
-                action = rec.get("action", "Define action owner and timeline")
-                lines.append(f"{idx}. **{title}** — {action}")
-            lines.append("")
+        lines.append("")
 
+    @staticmethod
+    def _risk_section(state: OrchestratorState, lines: list[str]) -> None:
+        if not state.identified_risks:
+            return
+        lines.append("## Detailed Risk Breakdown")
+        for risk in state.identified_risks[:5]:
+            risk_dict = risk.dict() if hasattr(risk, "dict") else risk
+            severity = float(risk_dict.get("severity", 0) or 0)
+            risk_type = risk_dict.get("risk_type", "Unknown")
+            lines.append(f"- **{risk_type.title()}** (severity: {severity:.1f}/1.0)")
+            if desc := risk_dict.get("description"):
+                lines.append(f"  {desc}")
+            affected = risk_dict.get("affected_issues", [])
+            if affected:
+                lines.append(f"  Affected issues: {', '.join(str(i) for i in affected)}")
+            if risk_dict.get("evidence"):
+                lines.append(f"  Evidence: {risk_dict.get('evidence')}")
+        lines.append("")
+
+    @staticmethod
+    def _recommendation_section(state: OrchestratorState, lines: list[str]) -> None:
+        if not state.recommendations:
+            return
+        lines.append("## Detailed Recommendations")
+        for rec in state.recommendations[:7]:
+            rec_dict = rec.dict() if hasattr(rec, "dict") else rec
+            title = rec_dict.get("title", "Action")
+            priority = rec_dict.get("priority", "medium")
+            lines.append(f"- **{title}** [{priority.upper()}]")
+            if desc := rec_dict.get("description"):
+                lines.append(f"  Why: {desc}")
+            if action := rec_dict.get("action"):
+                lines.append(f"  Action: {action}")
+            if impact := rec_dict.get("expected_impact"):
+                lines.append(f"  Expected impact: {impact}")
+            if evidence_source := rec_dict.get("evidence_source"):
+                lines.append(f"  Evidence source: {evidence_source}")
+        lines.append("")
+
+        lines.append("## Immediate 48-Hour Execution Plan")
+        prioritized = [r.dict() if hasattr(r, "dict") else r for r in state.recommendations]
+        high_then_medium = sorted(
+            prioritized,
+            key=lambda item: {
+                "high": 0,
+                "medium": 1,
+                "low": 2,
+            }.get(str(item.get("priority", "medium")).lower(), 1),
+        )
+        for idx, rec in enumerate(high_then_medium[:3], 1):
+            title = rec.get("title", "Action")
+            action = rec.get("action", "Define action owner and timeline")
+            lines.append(f"{idx}. **{title}** — {action}")
+        lines.append("")
+
+    @staticmethod
+    def _evidence_section(state: OrchestratorState, lines: list[str]) -> None:
+        rag = state.rag_context
         # Evidence summary fallback
         if not (rag and rag.similar_sprints) and state.similar_sprint_ids:
             lines.append("## Evidence Base")
@@ -976,11 +1002,8 @@ class ExplainerAgent:
             )
             lines.append("")
 
-        # Citations
         if state.evidence_citations:
             lines.append("## Citations")
             for url in state.evidence_citations[:25]:
                 lines.append(f"- {url}")
             lines.append("")
-
-        return "\n".join(lines)
