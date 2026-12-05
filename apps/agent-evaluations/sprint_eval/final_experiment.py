@@ -5,19 +5,27 @@ Reproduces the results table used in ``docs/PRESENTATION_SLIDES.md``.
 * **Task:** binary classification of ``is_at_risk`` per 14-day sprint.
 * **Data:** real sprints from 3 ingested repos + 200 persona-calibrated synthetic sprints.
 * **Models:** rule-based oracle · XGBoost (real-only) · XGBoost (real+synth, "H3") ·
-  zero-shot LLM (optional) · agentic + RAG (aggregated from logged runs).
+  zero-shot LLM (B4) · agentic LangGraph orchestrator + RAG (AG).
+
+B4 and AG call a local Ollama and run on the same (optionally ``--limit``-ed)
+subset of the real-only test set, at temperature 0 with a fixed seed. AG's
+per-run metrics are written to ``<out>/runs/`` and only the runs of this
+invocation are aggregated.
 
 Outputs go to ``artifacts/final_experiment/`` by default (``--out`` to override)::
 
-    python -m sprint_eval.final_experiment [--out DIR] [--skip-llm]
+    python -m sprint_eval.final_experiment [--out DIR] [--skip-llm] [--model M]
+        [--limit N] [--seed S]
 """
 
 from __future__ import annotations
 
 import argparse
-import glob
 import json
+import math
+import os
 import re
+import subprocess
 import time
 import warnings
 from dataclasses import dataclass, field
@@ -44,6 +52,7 @@ from xgboost import XGBClassifier
 from sprint_common.data.features import LEAKAGE_FREE_FEATURES
 from sprint_common.paths import ARTIFACTS_DIR
 from sprint_common.paths import PROJECT_ROOT as ROOT
+from sprint_eval.run_metrics import glob_run_metrics, read_run_metrics, redirect_run_metrics
 
 # Leakage-free feature set. The previous NUMERIC_FEATURES list included every
 # input that RiskLabeler reads when assigning is_at_risk, so the classifier
@@ -78,7 +87,7 @@ REAL_FILES = (
     "data/bibekgupta3333_repo-sprint_sprints.json",
 )
 SYNTHETIC_FILE = "data/synthetic_sprints.json"
-RUNS_GLOB = "artifacts/runs/run_metrics_*.json"
+RUNS_SUBDIR = "runs"
 
 PARAM_GRID = {
     "max_depth": [3, 5, 7],
@@ -89,7 +98,11 @@ PARAM_GRID = {
 
 OLLAMA_URL = "http://localhost:11434/api/generate"
 OLLAMA_TAGS_URL = "http://localhost:11434/api/tags"
-OLLAMA_MODEL = "llama3"
+FALLBACK_MODEL = "qwen3:0.6b"
+EVAL_TEMPERATURE = 0.0
+DEFAULT_SEED = 42
+# AG binary decision: sprint_analyzer's health_score (0-100) below this => at-risk.
+DEFAULT_HEALTH_CUTOFF = 55.0
 
 PROMPT = """You are a sprint health analyst. Given these sprint metrics, classify as AT-RISK or HEALTHY.
 
@@ -112,7 +125,7 @@ B1, B2, H3, B4 = (
     "H3 · XGB + synthetic",
     "B4 · Single-LLM zero-shot",
 )
-AG = "AG · Agentic + RAG (median per-run)"
+AG = "AG · Agentic + RAG (LangGraph)"
 
 
 # --------------------------------------------------------------------------- #
@@ -126,8 +139,19 @@ def sprint_row(sp: dict, source: str) -> dict:
     row = {k: float(m.get(k, 0) or 0) for k in METRIC_COLUMNS}
     row["label"] = int(bool(sp["risk_label"]["is_at_risk"]))
     row["sprint_id"] = sp.get("sprint_id", "")
+    row["repo"] = sp.get("repo", "")
     row["source"] = source
     return row
+
+
+def default_model() -> str:
+    """``$OLLAMA_MODEL`` when set, else the app default ``qwen3:0.6b``."""
+    return os.environ.get("OLLAMA_MODEL") or FALLBACK_MODEL
+
+
+def model_installed(model: str, installed: list[str]) -> bool:
+    """Exact Ollama tag match; an untagged ``model`` also matches ``model:latest``."""
+    return model in installed or (":" not in model and f"{model}:latest" in installed)
 
 
 def rule_predict(frame: pd.DataFrame) -> np.ndarray:
@@ -171,9 +195,17 @@ def build_llm_prompt(row: pd.Series) -> str:
     return PROMPT.format(**{k: row[k] for k in METRIC_COLUMNS if k in row.index})
 
 
+_THINK_BLOCK = re.compile(r"<think>.*?(</think>|$)", re.IGNORECASE | re.DOTALL)
+
+
 def parse_llm_label(text: str) -> int:
-    """Map an LLM reply to 1 (AT-RISK), 0 (HEALTHY) or -1 (unparseable)."""
-    t = text.strip().upper()
+    """Map an LLM reply to 1 (AT-RISK), 0 (HEALTHY) or -1 (unparseable).
+
+    Reasoning models (qwen3, deepseek-r1) may prefix the answer with a
+    ``<think>...</think>`` block that mentions both labels; it is dropped
+    first (an unterminated block is dropped to the end of the text).
+    """
+    t = _THINK_BLOCK.sub(" ", text or "").strip().upper()
     if re.search(r"AT[_\s-]?RISK", t):
         return 1
     if "HEALTHY" in t:
@@ -181,29 +213,142 @@ def parse_llm_label(text: str) -> int:
     return -1
 
 
+AGENTIC_COLUMNS = ["delivery_f1", "latency", "parse", "fallback", "citation", "risks"]
+
+
+def _num(value: Any) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return math.nan
+
+
 def agentic_frame(runs: list[dict]) -> pd.DataFrame:
-    """Per-run operational metrics from ``artifacts/runs/run_metrics_*.json`` payloads."""
-    return pd.DataFrame(
-        [
+    """Per-run operational metrics from ``run_metrics_*.json`` payloads.
+
+    ``delivery_f1`` is the orchestrator's per-sprint delivery score (harmonic
+    mean of PR-merge and issue-resolution rates), *not* a classification F1.
+    Missing fields become NaN; an empty ``runs`` list gives an empty frame
+    with the same columns.
+    """
+    rows = []
+    for r in runs:
+        f1 = _num(r.get("f1_score"))
+        rows.append(
             {
-                "f1": r["f1_score"] if r["f1_score"] <= 1 else r["f1_score"] / 100,
-                "latency": r["latency_seconds"],
-                "parse": r["parse_success_rate"],
-                "fallback": r["fallback_rate"],
-                "citation": r["citation_quality"]["score"],
-                "risks": r["counts"]["risks"],
+                "delivery_f1": f1 / 100 if f1 > 1 else f1,
+                "latency": _num(r.get("latency_seconds")),
+                "parse": _num(r.get("parse_success_rate")),
+                "fallback": _num(r.get("fallback_rate")),
+                "citation": _num((r.get("citation_quality") or {}).get("score")),
+                "risks": _num((r.get("counts") or {}).get("risks")),
             }
-            for r in runs
-        ]
-    )
+        )
+    return pd.DataFrame(rows, columns=AGENTIC_COLUMNS)
+
+
+def health_to_label(analysis: dict | None, cutoff: float = DEFAULT_HEALTH_CUTOFF) -> int:
+    """AG decision: 1 (at-risk) if ``health_score < cutoff``, 0 if not, -1 if missing."""
+    if not analysis:
+        return -1
+    hs = analysis.get("health_score")
+    if isinstance(hs, (int, float)) and not math.isnan(hs):
+        return int(hs < cutoff)
+    status = str(analysis.get("health_status") or "").lower()
+    if status in ("at_risk", "critical"):
+        return 1
+    if status in ("on_track", "healthy"):
+        return 0
+    return -1
+
+
+def llm_subset(test: pd.DataFrame, limit: int | None, seed: int) -> pd.DataFrame:
+    """Up to ``limit`` test rows for the LLM stages, label-balanced where possible.
+
+    Rows are shuffled with ``seed``, taken round-robin across labels, then
+    returned in their original test order. ``None`` (or a limit >= len) keeps all.
+    """
+    if limit is None or limit >= len(test):
+        return test
+    if limit <= 0:
+        return test.iloc[0:0]
+    rng = np.random.default_rng(seed)
+    queues = [
+        list(rng.permutation(group.index.to_numpy()))
+        for _, group in sorted(test.groupby("label"), key=lambda kv: kv[0])
+    ]
+    picked: list = []
+    while len(picked) < limit and any(queues):
+        for q in queues:
+            if q and len(picked) < limit:
+                picked.append(q.pop(0))
+    keep = set(picked)
+    return test[[i in keep for i in test.index]]
+
+
+def _github_issue_fields(raw: dict) -> dict:
+    labels = [
+        lbl if isinstance(lbl, str) else str((lbl or {}).get("name", ""))
+        for lbl in raw.get("labels") or []
+    ]
+    return {
+        "number": int(raw.get("number") or 0),
+        "title": str(raw.get("title") or ""),
+        "body": (raw.get("body") or "")[:500],
+        "state": str(raw.get("state") or "open"),
+        "labels": labels,
+        "created_at": raw.get("created_at"),
+        "updated_at": raw.get("updated_at"),
+    }
+
+
+def sprint_state_kwargs(sprint: dict) -> dict:
+    """Pure: ``OrchestratorState`` kwargs for one raw sprint (label withheld).
+
+    Passes the sprint's own issues, PRs and commits (diff payloads dropped) so
+    the feature engineer computes real features. Seeding ``features`` alone
+    does not work: ``FeatureEngineerAgent`` overwrites them from raw data.
+    """
+    return {
+        "repositories": [sprint.get("repo") or "unknown/unknown"],
+        "sprint_id": sprint.get("sprint_id"),
+        "eval_mode": "resilient",
+        "github_issues": [_github_issue_fields(i) for i in sprint.get("issues") or []],
+        "github_prs": [
+            {k: v for k, v in p.items() if k != "file_diffs"} for p in sprint.get("prs") or []
+        ],
+        "commits": [
+            {k: v for k, v in c.items() if k != "diff"} for c in sprint.get("commits") or []
+        ],
+        "milestone_data": {
+            "created_at": sprint.get("start_date", ""),
+            "due_on": sprint.get("end_date", ""),
+        },
+    }
+
+
+def git_sha(root: Path) -> str | None:
+    """``git rev-parse HEAD`` (with a ``-dirty`` suffix for a modified tree), or None."""
+    try:
+        sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        return f"{sha}-dirty" if dirty else sha
+    except (OSError, subprocess.CalledProcessError):
+        return None
 
 
 def _stratify(frame: pd.DataFrame):
     return frame["label"] if frame["label"].nunique() > 1 else None
 
 
-def _xy(frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    return frame[NUMERIC_FEATURES].values, frame["label"].values
+def _xy(frame: pd.DataFrame) -> tuple[pd.DataFrame, np.ndarray]:
+    # X stays a DataFrame so XGBoost records the real feature names (otherwise
+    # the booster names them f0..fN and name-based importance lookups are all 0).
+    return frame[NUMERIC_FEATURES], frame["label"].values
 
 
 def _report(y_true, y_pred) -> str:
@@ -216,11 +361,26 @@ def _report(y_true, y_pred) -> str:
 
 
 class OllamaZeroShotClient:
-    """Minimal Ollama ``/api/generate`` client for the B4 zero-shot baseline."""
+    """Minimal Ollama ``/api/generate`` client for the B4 zero-shot baseline.
 
-    def __init__(self, url: str = OLLAMA_URL, model: str = OLLAMA_MODEL, http=requests) -> None:
+    Deterministic by default: temperature 0 and a fixed seed in ``options``;
+    ``think: False`` stops reasoning models spending tokens on hidden thoughts.
+    """
+
+    def __init__(
+        self,
+        url: str = OLLAMA_URL,
+        model: str | None = None,
+        http=requests,
+        temperature: float = EVAL_TEMPERATURE,
+        seed: int = DEFAULT_SEED,
+        timeout: float = 120,
+    ) -> None:
         self.url = url
-        self.model = model
+        self.model = model or default_model()
+        self.temperature = temperature
+        self.seed = seed
+        self.timeout = timeout
         self._http = http
 
     def available(self) -> bool:
@@ -228,40 +388,126 @@ class OllamaZeroShotClient:
             r = self._http.get(OLLAMA_TAGS_URL, timeout=2)
             if r.status_code == 200:
                 names = [m["name"] for m in r.json().get("models", [])]
-                return any(self.model in n for n in names)
+                return model_installed(self.model, names)
         except Exception:
             return False
         return False
 
+    def payload(self, prompt: str) -> dict:
+        return {
+            "model": self.model,
+            "prompt": prompt,
+            "stream": False,
+            "think": False,
+            "options": {"temperature": self.temperature, "seed": self.seed},
+        }
+
     def classify(self, prompt: str) -> int:
         try:
-            r = self._http.post(
-                self.url,
-                json={
-                    "model": self.model,
-                    "prompt": prompt,
-                    "stream": False,
-                    "options": {"temperature": 0.0},
-                },
-                timeout=60,
-            )
+            r = self._http.post(self.url, json=self.payload(prompt), timeout=self.timeout)
             return parse_llm_label(r.json().get("response", ""))
         except Exception:
             return -1
 
 
+class AgenticEvaluator:
+    """Runs the LangGraph ``MasterOrchestrator`` on raw sprints (the AG stage).
+
+    ``orchestrator_factory`` (no args) is injectable for tests; by default it
+    builds a ``MasterOrchestrator`` whose Ollama client uses ``model`` at
+    ``temperature``. Run-metrics artifacts go to ``runs_dir``.
+    """
+
+    def __init__(
+        self,
+        model: str | None = None,
+        temperature: float = EVAL_TEMPERATURE,
+        health_cutoff: float = DEFAULT_HEALTH_CUTOFF,
+        orchestrator_factory=None,
+    ) -> None:
+        self.model = model or default_model()
+        self.temperature = temperature
+        self.health_cutoff = health_cutoff
+        self._orchestrator_factory = orchestrator_factory or self._default_orchestrator
+
+    def _default_orchestrator(self):
+        from sprint_agents.llm_config import OllamaClient, get_ollama_config
+        from sprint_agents.orchestrator import MasterOrchestrator
+
+        config = get_ollama_config().model_copy(
+            update={"model_name": self.model, "temperature": self.temperature}
+        )
+        return MasterOrchestrator(ollama_client=OllamaClient(config))
+
+    def evaluate(
+        self, rows: pd.DataFrame, raw_sprints: dict[tuple[str, str], dict], runs_dir: Path
+    ) -> tuple[pd.DataFrame, list[str]]:
+        """Per-sprint predictions and the run-metrics files written by these runs."""
+        from sprint_agents.state import OrchestratorState
+
+        records: list[dict] = []
+        artifacts: list[str] = []
+        with redirect_run_metrics(runs_dir):
+            orchestrator = self._orchestrator_factory()
+            for i, (_, row) in enumerate(rows.iterrows()):
+                key = (row.get("repo", ""), row["sprint_id"])
+                record = {"repo": key[0], "sprint_id": key[1], "y_true": int(row["label"])}
+                t0 = time.time()
+                try:
+                    result = orchestrator.invoke(
+                        OrchestratorState(**sprint_state_kwargs(raw_sprints.get(key, {})))
+                    )
+                    analysis = result.sprint_analysis or {}
+                    record.update(
+                        y_pred=health_to_label(analysis, self.health_cutoff),
+                        health_score=analysis.get("health_score"),
+                        health_status=analysis.get("health_status"),
+                        analysis_source=result.analysis_source,
+                        risk_source=result.risk_source,
+                        recommendation_source=result.recommendation_source,
+                        n_errors=len(result.errors or []),
+                        error="",
+                    )
+                    if result.run_metrics_artifact:
+                        artifacts.append(result.run_metrics_artifact)
+                except Exception as exc:  # one bad sprint must not sink the experiment
+                    record.update(y_pred=-1, error=f"{type(exc).__name__}: {exc}"[:300])
+                record["latency_s"] = round(time.time() - t0, 2)
+                records.append(record)
+                print(
+                    f"  [{i + 1}/{len(rows)}] {key[0]} {key[1]}  true={record['y_true']} "
+                    f"pred={record['y_pred']}  hs={record.get('health_score')}  "
+                    f"src={record.get('analysis_source')}  {record['latency_s']:.1f}s"
+                    + (f"  ERROR {record['error']}" if record["error"] else "")
+                )
+        return pd.DataFrame(records), artifacts
+
+
 @dataclass(frozen=True)
 class ExperimentConfig:
-    """Where to read inputs, where to write outputs, and which stages to run."""
+    """Where to read inputs, where to write outputs, and which stages to run.
+
+    ``limit`` caps the test sprints sent to the LLM stages (B4, AG); ``None``
+    sends all of them. ``runs_dir`` defaults to ``<out_dir>/runs``.
+    """
 
     out_dir: Path = DEFAULT_OUT
     skip_llm: bool = False
     root: Path = ROOT
     real_files: tuple[str, ...] = REAL_FILES
     synthetic_file: str = SYNTHETIC_FILE
-    runs_glob: str = RUNS_GLOB
+    runs_dir: Path | None = None
     param_grid: dict[str, list] = field(default_factory=lambda: dict(PARAM_GRID))
     cv_splits: int = 5
+    model: str = field(default_factory=default_model)
+    temperature: float = EVAL_TEMPERATURE
+    seed: int = DEFAULT_SEED
+    limit: int | None = None
+    health_cutoff: float = DEFAULT_HEALTH_CUTOFF
+
+    @property
+    def resolved_runs_dir(self) -> Path:
+        return Path(self.runs_dir) if self.runs_dir else Path(self.out_dir) / RUNS_SUBDIR
 
 
 @dataclass
@@ -272,6 +518,18 @@ class Splits:
     train_h3: pd.DataFrame
     val: pd.DataFrame
     test: pd.DataFrame
+
+
+@dataclass
+class LlmStageResult:
+    """Per-sprint predictions of an LLM stage (B4 or AG) on the LLM subset."""
+
+    predictions: pd.DataFrame  # columns include y_true, y_pred (-1 = no answer)
+    elapsed_s: float = 0.0
+
+    @property
+    def valid(self) -> pd.DataFrame:
+        return self.predictions[self.predictions["y_pred"] >= 0]
 
 
 @dataclass(frozen=True)
@@ -286,32 +544,47 @@ class XgbResult:
 # --------------------------------------------------------------------------- #
 #  Runner                                                                     #
 # --------------------------------------------------------------------------- #
-
-
 class ExperimentRunner:
     """Runs every stage of the final experiment and writes the artifacts.
 
     Stages: :meth:`load` -> :meth:`split` -> :meth:`run_rule_baseline` (B1) ->
     :meth:`run_xgb_baselines` (B2, H3) -> :meth:`run_llm_baseline` (B4) ->
-    :meth:`load_agentic` (AG) -> :meth:`report`.
+    :meth:`run_agentic` (AG) -> :meth:`load_agentic` -> :meth:`report`.
     """
 
     def __init__(
-        self, config: ExperimentConfig, llm_client: OllamaZeroShotClient | None = None
+        self,
+        config: ExperimentConfig,
+        llm_client: OllamaZeroShotClient | None = None,
+        agentic_evaluator: AgenticEvaluator | None = None,
     ) -> None:
         self.config = config
         self.out = config.out_dir
-        self.llm_client = llm_client or OllamaZeroShotClient()
+        self.llm_client = llm_client or OllamaZeroShotClient(
+            model=config.model, temperature=config.temperature, seed=config.seed
+        )
+        self.agentic_evaluator = agentic_evaluator or AgenticEvaluator(
+            model=config.model,
+            temperature=config.temperature,
+            health_cutoff=config.health_cutoff,
+        )
+        self.raw_sprints: dict[tuple[str, str], dict] = {}
+        self.agentic_artifacts: list[str] | None = None
+        self._ollama_on: bool | None = None
 
     # -- 0. setup ------------------------------------------------------------ #
 
     def setup(self) -> None:
         warnings.filterwarnings("ignore")
         sns.set_theme(style="whitegrid", palette="muted", font_scale=1.0)
-        np.random.seed(42)
+        np.random.seed(self.config.seed)
         self.out.mkdir(parents=True, exist_ok=True)
         print("Project root:", self.config.root)
         print("Artifacts   :", self.out)
+        print(
+            f"LLM config  : model={self.config.model} temperature={self.config.temperature} "
+            f"seed={self.config.seed} limit={self.config.limit}"
+        )
 
     # -- 1. load ------------------------------------------------------------- #
 
@@ -321,9 +594,9 @@ class ExperimentRunner:
 
     def load(self) -> pd.DataFrame:
         """Load real + synthetic sprints into a unified DataFrame."""
-        real_rows = [
-            sprint_row(s, "real") for f in self.config.real_files for s in self._read_json(f)
-        ]
+        real_sprints = [s for f in self.config.real_files for s in self._read_json(f)]
+        self.raw_sprints = {(s.get("repo", ""), s.get("sprint_id", "")): s for s in real_sprints}
+        real_rows = [sprint_row(s, "real") for s in real_sprints]
         syn_rows = [sprint_row(s, "synthetic") for s in self._read_json(self.config.synthetic_file)]
         df = pd.DataFrame(real_rows + syn_rows)
         print(
@@ -339,14 +612,15 @@ class ExperimentRunner:
 
     def split(self, df: pd.DataFrame) -> Splits:
         """Real-only val & test (stratified); B2 trains on real, H3 on real + synthetic."""
+        seed = self.config.seed
         real_df = df[df.source == "real"].reset_index(drop=True)
         syn_df = df[df.source == "synthetic"].reset_index(drop=True)
 
         real_train, real_holdout = train_test_split(
-            real_df, test_size=0.40, random_state=42, stratify=_stratify(real_df)
+            real_df, test_size=0.40, random_state=seed, stratify=_stratify(real_df)
         )
         real_val, real_test = train_test_split(
-            real_holdout, test_size=0.50, random_state=42, stratify=_stratify(real_holdout)
+            real_holdout, test_size=0.50, random_state=seed, stratify=_stratify(real_holdout)
         )
         splits = Splits(
             train_bl=real_train.copy(),
@@ -375,8 +649,9 @@ class ExperimentRunner:
 
     def tune_and_fit(self, X_tr, y_tr, X_val, y_val, name: str = "") -> XgbResult:
         """Grid-search XGBoost on F1, then refit with early stopping on the val set."""
-        cv = StratifiedKFold(n_splits=self.config.cv_splits, shuffle=True, random_state=42)
-        base = XGBClassifier(eval_metric="logloss", random_state=42, n_jobs=-1, verbosity=0)
+        seed = self.config.seed
+        cv = StratifiedKFold(n_splits=self.config.cv_splits, shuffle=True, random_state=seed)
+        base = XGBClassifier(eval_metric="logloss", random_state=seed, n_jobs=-1, verbosity=0)
         grid = GridSearchCV(base, self.config.param_grid, cv=cv, scoring="f1", n_jobs=-1)
         grid.fit(X_tr, y_tr)
         best = {k: v for k, v in grid.best_params_.items() if k != "n_estimators"}
@@ -385,7 +660,7 @@ class ExperimentRunner:
             n_estimators=500,
             early_stopping_rounds=20,
             eval_metric="logloss",
-            random_state=42,
+            random_state=seed,
             verbosity=0,
         )
         final.fit(X_tr, y_tr, eval_set=[(X_val, y_val)], verbose=False)
@@ -410,60 +685,109 @@ class ExperimentRunner:
 
     # -- 5. B4 --------------------------------------------------------------- #
 
-    def run_llm_baseline(self, splits: Splits) -> np.ndarray | None:
+    def llm_enabled(self) -> bool:
+        """False with ``--skip-llm`` (Ollama never contacted) or when the model is missing."""
+        if self.config.skip_llm:
+            return False
+        if self._ollama_on is None:
+            self._ollama_on = bool(self.llm_client.available())
+        return self._ollama_on
+
+    def llm_rows(self, splits: Splits) -> pd.DataFrame:
+        return llm_subset(splits.test, self.config.limit, self.config.seed)
+
+    def run_llm_baseline(self, splits: Splits) -> LlmStageResult | None:
         """Single-LLM zero-shot; skipped with ``--skip-llm`` or when Ollama is unavailable."""
         if self.config.skip_llm:
             print("Ollama available: skipped (--skip-llm)")
             print("Skipping B4 — --skip-llm was given.")
             return None
 
-        llm_on = self.llm_client.available()
-        print("Ollama available:", llm_on)
+        llm_on = self.llm_enabled()
+        print(f"Ollama available ({self.config.model}):", llm_on)
         if not llm_on:
             print(
-                "Skipping B4 — Ollama not available. Start with `ollama serve && ollama pull llama3`."
+                f"Skipping B4 — Ollama model {self.config.model!r} not available. "
+                f"Start with `ollama serve && ollama pull {self.config.model}`."
             )
             return None
 
-        test = splits.test
-        y_test = test["label"].values
+        rows = self.llm_rows(splits)
+        print(f"B4 · sending {len(rows)}/{len(splits.test)} test sprints to {self.config.model}")
         t0 = time.time()
-        preds = []
-        for i, (_, row) in enumerate(test.iterrows()):
-            preds.append(self.llm_client.classify(build_llm_prompt(row)))
+        records = []
+        for i, (_, row) in enumerate(rows.iterrows()):
+            records.append(
+                {
+                    "repo": row.get("repo", ""),
+                    "sprint_id": row["sprint_id"],
+                    "y_true": int(row["label"]),
+                    "y_pred": self.llm_client.classify(build_llm_prompt(row)),
+                }
+            )
             if (i + 1) % 5 == 0:
-                print(f"  ... {i + 1}/{len(test)}")
-        y_pred = np.array(preds)
+                print(f"  ... {i + 1}/{len(rows)}")
         elapsed = time.time() - t0
-        valid = y_pred >= 0
+        result = LlmStageResult(
+            pd.DataFrame(records, columns=["repo", "sprint_id", "y_true", "y_pred"]), elapsed
+        )
+        result.predictions.to_csv(self.out / "b4_predictions.csv", index=False)
+        valid = result.valid
         print(
             f"B4 · Single-LLM zero-shot — {elapsed:.1f}s "
-            f"({elapsed / len(test):.1f}s/sprint)  valid={valid.sum()}/{len(preds)}"
+            f"({elapsed / max(1, len(rows)):.1f}s/sprint)  valid={len(valid)}/{len(rows)}"
         )
-        if valid.sum() > 0:
-            print(_report(y_test[valid], y_pred[valid]))
-        return y_pred
+        if len(valid):
+            print(_report(valid["y_true"].values, valid["y_pred"].values))
+        return result
 
     # -- 6. AG --------------------------------------------------------------- #
 
+    def run_agentic(self, splits: Splits) -> LlmStageResult | None:
+        """Agentic LangGraph orchestrator on the same subset as B4."""
+        if not self.llm_enabled():
+            print("Skipping AG — LLM stages disabled (--skip-llm or Ollama unavailable).")
+            return None
+        rows = self.llm_rows(splits)
+        runs_dir = self.config.resolved_runs_dir
+        print(
+            f"AG · running the agentic pipeline on {len(rows)} sprints "
+            f"(health cutoff={self.config.health_cutoff}, runs -> {runs_dir})"
+        )
+        t0 = time.time()
+        predictions, artifacts = self.agentic_evaluator.evaluate(rows, self.raw_sprints, runs_dir)
+        self.agentic_artifacts = artifacts
+        result = LlmStageResult(predictions, time.time() - t0)
+        predictions.to_csv(self.out / "agentic_predictions.csv", index=False)
+        valid = result.valid
+        print(f"AG · total wall time {result.elapsed_s:.1f}s  valid={len(valid)}/{len(rows)}")
+        if len(valid):
+            print(_report(valid["y_true"].values, valid["y_pred"].values))
+        return result
+
     def load_agentic(self) -> pd.DataFrame:
-        """Aggregate logged production runs (``artifacts/runs/``)."""
-        run_files = sorted(glob.glob(str(self.config.root / self.config.runs_glob)))
-        runs = []
-        for p in run_files:
-            with open(p) as f:
-                runs.append(json.load(f))
-        agentic = agentic_frame(runs)
+        """Operational metrics of the agentic runs.
+
+        After :meth:`run_agentic`, only the run-metrics files written by this
+        invocation are read; otherwise every ``run_metrics_*.json`` in
+        ``runs_dir`` (``<out>/runs`` unless configured). Empty is fine.
+        """
+        if self.agentic_artifacts is not None:
+            paths: list[str] = list(self.agentic_artifacts)
+        else:
+            paths = glob_run_metrics(self.config.resolved_runs_dir)
+        agentic = agentic_frame(read_run_metrics(paths))
 
         print(f"n runs: {len(agentic)}")
-        summary = pd.DataFrame(
-            {
-                f"all (n={len(agentic)})": agentic.median(),
-                "last 10": agentic.tail(10).median(),
-            }
-        )
-        print("\nMedian operational metrics:")
-        print(summary.round(3).to_string())
+        if len(agentic):
+            summary = pd.DataFrame(
+                {
+                    f"all (n={len(agentic)})": agentic.median(),
+                    "last 10": agentic.tail(10).median(),
+                }
+            )
+            print("\nMedian operational metrics:")
+            print(summary.round(3).to_string())
         return agentic
 
     # -- 7-10. report -------------------------------------------------------- #
@@ -474,32 +798,32 @@ class ExperimentRunner:
         y_pred_rule: np.ndarray,
         bl: XgbResult,
         h3: XgbResult,
-        y_pred_llm: np.ndarray | None,
-        agentic: pd.DataFrame,
+        llm: LlmStageResult | None,
+        ag: LlmStageResult | None,
     ) -> tuple[dict, pd.DataFrame]:
-        """Consolidated metrics for every model on the real-only test set."""
+        """Consolidated metrics. B1/B2/H3 use the full real-only test set;
+        B4 and AG use the valid answers on the (possibly ``--limit``-ed) LLM subset."""
         X_test, y_test = _xy(splits.test)
         results = {
             B1: metrics(y_test, y_pred_rule),
             B2: metrics(y_test, bl.model.predict(X_test), bl.model.predict_proba(X_test)[:, 1]),
             H3: metrics(y_test, h3.model.predict(X_test), h3.model.predict_proba(X_test)[:, 1]),
         }
-        if _llm_has_valid(y_pred_llm):
-            v = y_pred_llm >= 0
-            results[B4] = metrics(y_test[v], y_pred_llm[v])
-
-        # Agentic: per-run F1 is single-sprint; report median as its best summary
-        results[AG] = {
-            "F1 (at-risk)": float(agentic["f1"].median()),
-            "F1 (macro)": np.nan,
-            "Accuracy": np.nan,
-            "Precision": np.nan,
-            "Recall": np.nan,
-        }
+        if llm is not None and len(llm.valid):
+            results[B4] = metrics(llm.valid["y_true"].values, llm.valid["y_pred"].values)
+        if ag is not None and len(ag.valid):
+            results[AG] = metrics(ag.valid["y_true"].values, ag.valid["y_pred"].values)
+        else:
+            results[AG] = dict.fromkeys(
+                ["F1 (at-risk)", "F1 (macro)", "Accuracy", "Precision", "Recall"], np.nan
+            )
 
         results_df = pd.DataFrame(results).T.round(3)
         print("=" * 78)
         print(f"  FINAL RESULTS  (test set = real-only, n={len(y_test)})")
+        for name, stage in ((B4, llm), (AG, ag)):
+            if stage is not None:
+                print(f"  {name}: n={len(stage.valid)} valid of {len(stage.predictions)} sent")
         print("=" * 78)
         print(results_df.to_string())
         print("=" * 78)
@@ -519,6 +843,7 @@ class ExperimentRunner:
         plt.tight_layout()
         plt.savefig(self.out / "results_barplot.png", dpi=120)
         plt.show()
+        plt.close(fig)
 
     def plot_confusion_matrices(
         self, y_test: np.ndarray, panes: list[tuple[str, np.ndarray, np.ndarray]]
@@ -527,7 +852,7 @@ class ExperimentRunner:
         if len(panes) == 1:
             axes = [axes]
         for ax, (name, yt, yp) in zip(axes, panes, strict=True):
-            cm = confusion_matrix(yt, yp)
+            cm = confusion_matrix(yt, yp, labels=[0, 1])
             sns.heatmap(
                 cm,
                 annot=True,
@@ -543,10 +868,16 @@ class ExperimentRunner:
         plt.tight_layout()
         plt.savefig(self.out / "confusion_matrices.png", dpi=120)
         plt.show()
+        plt.close(fig)
 
-    def plot_feature_importance(self, h3: XgbResult) -> None:
+    def feature_importance(self, h3: XgbResult) -> pd.Series:
+        """Gain importance by feature name (ascending); unused features are 0."""
         imp = h3.model.get_booster().get_score(importance_type="gain")
-        imp_s = pd.Series(imp).reindex(NUMERIC_FEATURES, fill_value=0).sort_values()
+        return pd.Series(imp, dtype=float).reindex(NUMERIC_FEATURES, fill_value=0.0).sort_values()
+
+    def plot_feature_importance(self, h3: XgbResult) -> pd.Series:
+        imp_s = self.feature_importance(h3)
+        imp_s.rename("gain").to_csv(self.out / "feature_importance.csv", index_label="feature")
         fig, ax = plt.subplots(figsize=(8, 6))
         imp_s.plot.barh(ax=ax, color=sns.color_palette("viridis", len(imp_s)))
         ax.set_xlabel("Gain")
@@ -554,10 +885,25 @@ class ExperimentRunner:
         plt.tight_layout()
         plt.savefig(self.out / "feature_importance.png", dpi=120)
         plt.show()
+        plt.close(fig)
 
         print("Top 5 features (gain):")
         for f, v in imp_s.tail(5)[::-1].items():
             print(f"  {f:<28s} {v:.3f}")
+        return imp_s
+
+    def run_config(self, llm: LlmStageResult | None, ag: LlmStageResult | None) -> dict:
+        """Reproducibility block for ``final_benchmark.json``."""
+        return {
+            "model": self.config.model,
+            "temperature": self.config.temperature,
+            "seed": self.config.seed,
+            "limit": self.config.limit,
+            "skip_llm": self.config.skip_llm,
+            "health_cutoff": self.config.health_cutoff,
+            "git_sha": git_sha(self.config.root),
+            "llm_stages_ran": {"B4": llm is not None, "AG": ag is not None},
+        }
 
     def write_benchmark(
         self,
@@ -566,9 +912,20 @@ class ExperimentRunner:
         h3: XgbResult,
         results: dict,
         agentic: pd.DataFrame,
+        llm: LlmStageResult | None = None,
+        ag: LlmStageResult | None = None,
+        importance: pd.Series | None = None,
     ) -> dict:
         """Persist ``final_benchmark.json`` (for slides) and print the headline numbers."""
         benchmark = benchmark_payload(splits, bl, h3, results, agentic)
+        benchmark["run_config"] = self.run_config(llm, ag)
+        benchmark["llm_stages"] = {
+            name: stage_summary(stage) for name, stage in ((B4, llm), (AG, ag))
+        }
+        if importance is not None:
+            benchmark["feature_importance_gain"] = {
+                k: float(v) for k, v in importance[::-1].items()
+            }
         (self.out / "final_benchmark.json").write_text(json.dumps(benchmark, indent=2))
         print(f"Wrote {self.out / 'final_benchmark.json'}")
         print("\nHeadline numbers for the slide deck:")
@@ -576,18 +933,20 @@ class ExperimentRunner:
         print(f"  XGB-H3        CV F1 = {h3.cv_mean:.3f} ± {h3.cv_std:.3f}")
         print(f"  XGB-Baseline  test F1 = {results[B2]['F1 (at-risk)']:.3f}")
         print(f"  XGB-H3        test F1 = {results[H3]['F1 (at-risk)']:.3f}")
-        if B4 in results:
-            llm_m = results[B4]
-            print(
-                f"  LLM zero-shot test F1={llm_m['F1 (at-risk)']:.3f}  macroF1={llm_m['F1 (macro)']:.3f}  acc={llm_m['Accuracy']:.3f}"
-            )
-        print(f"  Agentic median per-run F1 (all)    = {agentic['f1'].median():.2f}")
-        print(f"  Agentic median per-run F1 (last 10)= {agentic.tail(10)['f1'].median():.2f}")
-        print(f"  Agentic median latency             = {agentic['latency'].median():.1f} s")
-        print(
-            f"  Agentic median citation quality (all / last 10) = "
-            f"{agentic['citation'].median():.2f} / {agentic.tail(10)['citation'].median():.2f}"
-        )
+        for name in (B4, AG):
+            m = results.get(name)
+            if m is not None and not pd.isna(m["F1 (at-risk)"]):
+                print(
+                    f"  {name}: F1={m['F1 (at-risk)']:.3f}  macroF1={m['F1 (macro)']:.3f}  "
+                    f"acc={m['Accuracy']:.3f}"
+                )
+        if len(agentic):
+            print(f"  Agentic runs this invocation       = {len(agentic)}")
+            print(f"  Agentic median latency             = {agentic['latency'].median():.1f} s")
+            print(f"  Agentic median fallback rate       = {agentic['fallback'].median():.2f}")
+            print(f"  Agentic median citation quality    = {agentic['citation'].median():.2f}")
+        else:
+            print("  Agentic: no runs.")
         return benchmark
 
     def report(
@@ -596,12 +955,13 @@ class ExperimentRunner:
         y_pred_rule: np.ndarray,
         bl: XgbResult,
         h3: XgbResult,
-        y_pred_llm: np.ndarray | None,
+        llm: LlmStageResult | None,
         agentic: pd.DataFrame,
+        ag: LlmStageResult | None = None,
     ) -> dict:
         """Results table, plots and benchmark JSON."""
         X_test, y_test = _xy(splits.test)
-        results, results_df = self.results_table(splits, y_pred_rule, bl, h3, y_pred_llm, agentic)
+        results, results_df = self.results_table(splits, y_pred_rule, bl, h3, llm, ag)
         self.plot_results(results_df, len(y_test))
 
         panes = [
@@ -609,12 +969,12 @@ class ExperimentRunner:
             ("B2 · XGB-BL", y_test, bl.model.predict(X_test)),
             ("H3 · XGB+syn", y_test, h3.model.predict(X_test)),
         ]
-        if _llm_has_valid(y_pred_llm):
-            v = y_pred_llm >= 0
-            panes.append(("B4 · LLM", y_test[v], y_pred_llm[v]))
+        for name, stage in (("B4 · LLM", llm), ("AG · Agentic", ag)):
+            if stage is not None and len(stage.valid):
+                panes.append((name, stage.valid["y_true"].values, stage.valid["y_pred"].values))
         self.plot_confusion_matrices(y_test, panes)
-        self.plot_feature_importance(h3)
-        return self.write_benchmark(splits, bl, h3, results, agentic)
+        importance = self.plot_feature_importance(h3)
+        return self.write_benchmark(splits, bl, h3, results, agentic, llm, ag, importance)
 
     # -- all stages ---------------------------------------------------------- #
 
@@ -624,19 +984,33 @@ class ExperimentRunner:
         splits = self.split(self.load())
         y_pred_rule = self.run_rule_baseline(splits)
         bl, h3 = self.run_xgb_baselines(splits)
-        y_pred_llm = self.run_llm_baseline(splits)
+        llm = self.run_llm_baseline(splits)
+        ag = self.run_agentic(splits)
         agentic = self.load_agentic()
-        return self.report(splits, y_pred_rule, bl, h3, y_pred_llm, agentic)
+        return self.report(splits, y_pred_rule, bl, h3, llm, agentic, ag)
 
 
-def _llm_has_valid(y_pred_llm: np.ndarray | None) -> bool:
-    return y_pred_llm is not None and (y_pred_llm >= 0).sum() > 0
+def stage_summary(stage: LlmStageResult | None) -> dict | None:
+    """Pure: sent / valid counts and wall time of one LLM stage (None if skipped)."""
+    if stage is None:
+        return None
+    return {
+        "n_sent": int(len(stage.predictions)),
+        "n_valid": int(len(stage.valid)),
+        "elapsed_s": round(float(stage.elapsed_s), 2),
+    }
+
+
+def _median(frame: pd.DataFrame, col: str) -> float | None:
+    if col not in frame or frame[col].dropna().empty:
+        return None
+    return float(frame[col].median())
 
 
 def benchmark_payload(
     splits: Splits, bl: XgbResult, h3: XgbResult, results: dict, agentic: pd.DataFrame
 ) -> dict:
-    """Pure: the ``final_benchmark.json`` document."""
+    """Pure: the core ``final_benchmark.json`` document."""
     return {
         "experiment": "Final ML project results",
         "n_real_train": int(len(splits.train_bl)),
@@ -649,14 +1023,22 @@ def benchmark_payload(
             k: {kk: (None if pd.isna(vv) else float(vv)) for kk, vv in v.items()}
             for k, v in results.items()
         },
-        "agentic_medians_all": {c: float(agentic[c].median()) for c in agentic.columns},
-        "agentic_medians_last10": {c: float(agentic.tail(10)[c].median()) for c in agentic.columns},
+        "agentic_n_runs": int(len(agentic)),
+        "agentic_medians_all": {c: _median(agentic, c) for c in AGENTIC_COLUMNS},
+        "agentic_medians_last10": {c: _median(agentic.tail(10), c) for c in AGENTIC_COLUMNS},
     }
 
 
 # --------------------------------------------------------------------------- #
 #  CLI                                                                        #
 # --------------------------------------------------------------------------- #
+
+
+def _positive_int(value: str) -> int:
+    n = int(value)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be >= 1")
+    return n
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -670,15 +1052,57 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--skip-llm",
         action="store_true",
-        help="Skip the B4 zero-shot LLM baseline (never contacts Ollama).",
+        help="Skip the LLM stages B4 and AG (never contacts Ollama).",
+    )
+    parser.add_argument(
+        "--model",
+        default=None,
+        help=f"Ollama model for B4 and AG (default: $OLLAMA_MODEL or {FALLBACK_MODEL}).",
+    )
+    parser.add_argument(
+        "--limit",
+        type=_positive_int,
+        default=None,
+        help="Max number of test sprints sent to the LLM stages (default: all).",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=DEFAULT_SEED,
+        help=f"Seed for splits, XGBoost, the LLM subset and Ollama (default: {DEFAULT_SEED}).",
+    )
+    parser.add_argument(
+        "--health-cutoff",
+        type=float,
+        default=DEFAULT_HEALTH_CUTOFF,
+        help="AG: health_score below this is at-risk (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--runs-dir",
+        type=Path,
+        default=None,
+        help="Where AG writes run-metrics JSON (default: <out>/runs). With --skip-llm, "
+        "existing run_metrics_*.json there are aggregated instead.",
     )
     return parser
+
+
+def config_from_args(args: argparse.Namespace) -> ExperimentConfig:
+    return ExperimentConfig(
+        out_dir=args.out,
+        skip_llm=args.skip_llm,
+        model=args.model or default_model(),
+        limit=args.limit,
+        seed=args.seed,
+        health_cutoff=args.health_cutoff,
+        runs_dir=args.runs_dir,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
     """Entry point for ``python -m sprint_eval.final_experiment``."""
     args = build_parser().parse_args(argv)
-    ExperimentRunner(ExperimentConfig(out_dir=args.out, skip_llm=args.skip_llm)).run()
+    ExperimentRunner(config_from_args(args)).run()
     return 0
 
 
