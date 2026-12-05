@@ -4,18 +4,16 @@ End-to-end workflow test for deep agent framework.
 Tests full execution pipeline with mock GitHub data.
 """
 
-import logging
 import json
+import logging
 from datetime import datetime, timedelta
-from sprint_agents.state import OrchestratorState, GitHubIssue
-from sprint_agents.orchestrator import MasterOrchestrator
+
 from sprint_agents.llm_config import OllamaClient
+from sprint_agents.orchestrator import MasterOrchestrator
+from sprint_agents.state import GitHubIssue, OrchestratorState
 
 # Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(levelname)-8s | %(name)s | %(message)s'
-)
+logging.basicConfig(level=logging.INFO, format="%(levelname)-8s | %(name)s | %(message)s")
 logger = logging.getLogger(__name__)
 
 
@@ -100,7 +98,8 @@ def test_orchestrator_invocation():
         checks = {
             "Workflow complete": result.workflow_complete,
             "Resilient mode enabled": result.eval_mode == "resilient",
-            "Narrative produced": result.narrative_explanation is not None and len(result.narrative_explanation) > 0,
+            "Narrative produced": result.narrative_explanation is not None
+            and len(result.narrative_explanation) > 0,
             "Workflow ran without crashes": True,  # If we got here, no crashes
             "Features extracted": result.features is not None and len(result.features) > 0,
             "Run metrics captured": bool(result.run_metrics),
@@ -131,12 +130,14 @@ def test_orchestrator_invocation():
 
         if result.sprint_analysis:
             analysis = result.sprint_analysis
-            logger.info(f"  • Completion probability: {analysis.get('completion_probability', 'N/A')}%")
+            logger.info(
+                f"  • Completion probability: {analysis.get('completion_probability', 'N/A')}%"
+            )
             logger.info(f"  • Health status: {analysis.get('health_status', 'N/A')}")
 
         # Print narrative excerpt
         if result.narrative_explanation:
-            lines = result.narrative_explanation.split('\n')[:5]
+            lines = result.narrative_explanation.split("\n")[:5]
             logger.info("\n[Narrative Excerpt]")
             for line in lines:
                 logger.info(f"  {line}")

@@ -44,6 +44,7 @@ _MAX_META_STR = 512
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _safe_meta(value: Any) -> Any:
     """Coerce a value into a ChromaDB-safe metadata type (str|int|float|bool)."""
     if isinstance(value, bool):
@@ -83,6 +84,7 @@ def _extract_owner_repo(repo_slug: str) -> tuple[str, str]:
 # Document builders – turn raw sprint JSON into embeddable documents
 # ---------------------------------------------------------------------------
 
+
 def _build_sprint_summary_doc(sprint: dict, owner: str, repo: str) -> dict:
     """Build a rich text document for a sprint summary."""
     sid = sprint["sprint_id"]
@@ -113,7 +115,9 @@ def _build_sprint_summary_doc(sprint: dict, owner: str, repo: str) -> dict:
         f"Risk score: {risk.get('risk_score', 0):.2f}, at-risk: {risk.get('is_at_risk', False)}",
     ]
     if risk.get("risk_factors"):
-        content_parts.append(f"Risk factors: {', '.join(str(r) for r in risk['risk_factors'] if r)}")
+        content_parts.append(
+            f"Risk factors: {', '.join(str(r) for r in risk['risk_factors'] if r)}"
+        )
 
     metadata = {
         "sprint_id": sid,
@@ -294,7 +298,9 @@ def _build_synthetic_summary_doc(sprint: dict) -> dict:
         f"Risk score: {risk.get('risk_score', 0):.2f}, at-risk: {risk.get('is_at_risk', False)}",
     ]
     if risk.get("risk_factors"):
-        content_parts.append(f"Risk factors: {', '.join(str(r) for r in risk['risk_factors'] if r)}")
+        content_parts.append(
+            f"Risk factors: {', '.join(str(r) for r in risk['risk_factors'] if r)}"
+        )
 
     return {
         "id": f"synthetic_{sid}_summary",
@@ -323,6 +329,7 @@ def _build_synthetic_summary_doc(sprint: dict) -> dict:
 # ---------------------------------------------------------------------------
 # Main class
 # ---------------------------------------------------------------------------
+
 
 class SprintChromaDB:
     """
@@ -355,6 +362,7 @@ class SprintChromaDB:
     @staticmethod
     def _fix_onnx_cache():
         import shutil
+
         cache_path = os.path.expanduser("~/.cache/chroma/onnx_models/all-MiniLM-L6-v2")
         if os.path.exists(cache_path) and not os.path.isdir(cache_path):
             os.remove(cache_path)
@@ -393,7 +401,9 @@ class SprintChromaDB:
             docs_count = self._ingest_single_sprint(sprint)
             total += docs_count
             if idx % max(1, len(sprints) // 10) == 0 or idx == 1:  # Log every 10% progress
-                logger.info(f"  ⏳ Progress: {idx}/{len(sprints)} sprints processed ({total} documents)")
+                logger.info(
+                    f"  ⏳ Progress: {idx}/{len(sprints)} sprints processed ({total} documents)"
+                )
 
         logger.info(f"✅ Ingested {total} documents from {file_path.name}")
         return total
@@ -426,7 +436,9 @@ class SprintChromaDB:
             for commit in sprint.get("commits", []):
                 docs.append(_build_commit_doc(sprint, commit, owner, repo))
 
-            logger.debug(f"    📝 Documents: 1 summary + {issues_count} issues + {prs_count} PRs + {commits_count} commits = {len(docs)} docs")
+            logger.debug(
+                f"    📝 Documents: 1 summary + {issues_count} issues + {prs_count} PRs + {commits_count} commits = {len(docs)} docs"
+            )
 
         self._batch_upsert(docs, sprint_id=sprint_id)
         return len(docs)
@@ -434,7 +446,9 @@ class SprintChromaDB:
     def _batch_upsert(self, docs: list[dict], batch_size: int = 200, sprint_id: str = ""):
         """Upsert documents in batches to stay within ChromaDB limits."""
         total_batches = (len(docs) + batch_size - 1) // batch_size
-        logger.debug(f"    🚀 Upserting {len(docs)} documents in {total_batches} batch(es) to ChromaDB")
+        logger.debug(
+            f"    🚀 Upserting {len(docs)} documents in {total_batches} batch(es) to ChromaDB"
+        )
 
         for batch_num, i in enumerate(range(0, len(docs), batch_size), 1):
             batch = docs[i : i + batch_size]
@@ -443,7 +457,9 @@ class SprintChromaDB:
             metadatas = [d["metadata"] for d in batch]
 
             self.collection.upsert(ids=ids, documents=contents, metadatas=metadatas)
-            logger.debug(f"      ✓ Batch {batch_num}/{total_batches}: {len(batch)} documents upserted")
+            logger.debug(
+                f"      ✓ Batch {batch_num}/{total_batches}: {len(batch)} documents upserted"
+            )
 
     def ingest_all_data(self, data_dir: str | Path | None = None) -> dict[str, int]:
         """
@@ -475,16 +491,16 @@ class SprintChromaDB:
             logger.info(f"   ✅ {fp.name}: {count} documents")
 
         total = sum(results.values())
-        logger.info(f"\n{'='*60}")
+        logger.info(f"\n{'=' * 60}")
         logger.info(f"🎉 RAG INGESTION COMPLETE")
-        logger.info(f"{'='*60}")
+        logger.info(f"{'=' * 60}")
         logger.info(f"✓ Total documents ingested: {total}")
         logger.info(f"✓ Files processed: {len(results)}")
         for filename, count in results.items():
             logger.info(f"  - {filename}: {count} documents")
         logger.info(f"✓ Collection: {COLLECTION_SPRINTS}")
         logger.info(f"✓ Ready for RAG queries and agent inference")
-        logger.info(f"{'='*60}\n")
+        logger.info(f"{'=' * 60}\n")
         return results
 
     def get_collection_stats(self) -> dict[str, Any]:
@@ -511,12 +527,14 @@ class SprintChromaDB:
                 batch_size = 1000
                 total_deleted = 0
                 for i in range(0, len(all_ids), batch_size):
-                    batch_ids = all_ids[i:i + batch_size]
+                    batch_ids = all_ids[i : i + batch_size]
                     self.collection.delete(ids=batch_ids)
                     total_deleted += len(batch_ids)
                     logger.info(f"  🗑️ Deleted {total_deleted}/{len(all_ids)} documents...")
 
-                logger.warning(f"🔥 ChromaDB purged: {total_deleted} documents deleted from '{COLLECTION_SPRINTS}'")
+                logger.warning(
+                    f"🔥 ChromaDB purged: {total_deleted} documents deleted from '{COLLECTION_SPRINTS}'"
+                )
                 return {
                     "purged": True,
                     "collection": COLLECTION_SPRINTS,
@@ -608,16 +626,18 @@ class SprintChromaDB:
             seen_sprints.add(sid)
 
             similarity = max(0.0, 1.0 - distance) if distance is not None else 0.0
-            similar.append({
-                "sprint_id": sid,
-                "similarity": round(similarity, 4),
-                "repo": metadata.get("repo_full", ""),
-                "content": content,
-                "metadata": metadata,
-                "is_synthetic": metadata.get("is_synthetic", False),
-                "risk_score": metadata.get("risk_score", 0),
-                "is_at_risk": metadata.get("is_at_risk", False),
-            })
+            similar.append(
+                {
+                    "sprint_id": sid,
+                    "similarity": round(similarity, 4),
+                    "repo": metadata.get("repo_full", ""),
+                    "content": content,
+                    "metadata": metadata,
+                    "is_synthetic": metadata.get("is_synthetic", False),
+                    "risk_score": metadata.get("risk_score", 0),
+                    "is_at_risk": metadata.get("is_at_risk", False),
+                }
+            )
 
             if len(similar) >= k:
                 break
@@ -682,31 +702,42 @@ class SprintChromaDB:
             results.get("documents", []),
         ):
             doc_type = metadata.get("type", "")
-            url = metadata.get("url", _github_url(owner, repo, doc_type, metadata.get("number") or metadata.get("sha", "")))
+            url = metadata.get(
+                "url",
+                _github_url(
+                    owner, repo, doc_type, metadata.get("number") or metadata.get("sha", "")
+                ),
+            )
 
             if doc_type == "issue":
-                evidence["issues"].append({
-                    "number": metadata.get("number"),
-                    "state": metadata.get("state", ""),
-                    "url": url,
-                    "content_preview": content[:200] if content else "",
-                })
+                evidence["issues"].append(
+                    {
+                        "number": metadata.get("number"),
+                        "state": metadata.get("state", ""),
+                        "url": url,
+                        "content_preview": content[:200] if content else "",
+                    }
+                )
             elif doc_type == "pr":
-                evidence["prs"].append({
-                    "number": metadata.get("number"),
-                    "state": metadata.get("state", ""),
-                    "additions": metadata.get("additions", 0),
-                    "deletions": metadata.get("deletions", 0),
-                    "url": url,
-                    "content_preview": content[:200] if content else "",
-                })
+                evidence["prs"].append(
+                    {
+                        "number": metadata.get("number"),
+                        "state": metadata.get("state", ""),
+                        "additions": metadata.get("additions", 0),
+                        "deletions": metadata.get("deletions", 0),
+                        "url": url,
+                        "content_preview": content[:200] if content else "",
+                    }
+                )
             elif doc_type == "commit":
-                evidence["commits"].append({
-                    "sha": metadata.get("sha", ""),
-                    "author": metadata.get("author", ""),
-                    "url": url,
-                    "content_preview": content[:200] if content else "",
-                })
+                evidence["commits"].append(
+                    {
+                        "sha": metadata.get("sha", ""),
+                        "author": metadata.get("author", ""),
+                        "url": url,
+                        "content_preview": content[:200] if content else "",
+                    }
+                )
 
         return evidence
 
@@ -732,7 +763,9 @@ class SprintChromaDB:
                 query_texts=[query],
                 n_results=k,
                 where=where_filter,
-                where_document={"$contains": risk_keywords.split()[0]} if risk_keywords.strip() else None,
+                where_document={"$contains": risk_keywords.split()[0]}
+                if risk_keywords.strip()
+                else None,
             )
         except Exception as e:
             logger.warning(f"Risk query failed: {e}")
@@ -747,12 +780,14 @@ class SprintChromaDB:
                 results.get("documents", [[]])[0],
             ):
                 similarity = max(0.0, 1.0 - distance) if distance is not None else 0.0
-                matches.append({
-                    "id": doc_id,
-                    "similarity": round(similarity, 4),
-                    "content": content[:500],
-                    "metadata": metadata,
-                })
+                matches.append(
+                    {
+                        "id": doc_id,
+                        "similarity": round(similarity, 4),
+                        "content": content[:500],
+                        "metadata": metadata,
+                    }
+                )
         return matches
 
     # ------------------------------------------------------------------
@@ -812,9 +847,7 @@ class SprintChromaDB:
         for match in matches:
             sid = str(match.get("sprint_id", "") or "")
             repo_full = str(
-                (match.get("metadata") or {}).get("repo_full")
-                or match.get("repo")
-                or ""
+                (match.get("metadata") or {}).get("repo_full") or match.get("repo") or ""
             )
             if not sid or not repo_full:
                 continue
@@ -837,7 +870,9 @@ class SprintChromaDB:
                         url = str(meta.get("url", "") or "")
                         if not url:
                             doc_type = str(meta.get("type", "") or "")
-                            number_or_sha = meta.get("number") or meta.get("sha") or meta.get("sha_full")
+                            number_or_sha = (
+                                meta.get("number") or meta.get("sha") or meta.get("sha_full")
+                            )
                             if owner and repo and doc_type and number_or_sha:
                                 url = _github_url(owner, repo, doc_type, number_or_sha)
                         if url and url.startswith("https://") and url not in citations:
@@ -847,9 +882,7 @@ class SprintChromaDB:
 
         return citations[:30]  # Cap at 30 citations
 
-    def _format_rag_context(
-        self, similar: list[dict], citations: list[str]
-    ) -> str:
+    def _format_rag_context(self, similar: list[dict], citations: list[str]) -> str:
         """Format retrieved context into a text block for LLM prompt injection."""
         if not similar:
             return "No similar historical sprints found."
@@ -882,39 +915,31 @@ class SprintChromaDB:
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(
-        description="Ingest sprint data into ChromaDB for RAG"
-    )
+    parser = argparse.ArgumentParser(description="Ingest sprint data into ChromaDB for RAG")
     parser.add_argument(
         "--org",
-        help="Organization name (e.g., Mintplex-Labs). If set, ingest only this org's repos."
+        help="Organization name (e.g., Mintplex-Labs). If set, ingest only this org's repos.",
     )
     parser.add_argument(
-        "--repo",
-        help="Repository name (e.g., anything-llm). Requires --org to be set."
+        "--repo", help="Repository name (e.g., anything-llm). Requires --org to be set."
     )
     parser.add_argument(
-        "--query-test",
-        action="store_true",
-        help="Run a test RAG query after ingestion"
+        "--query-test", action="store_true", help="Run a test RAG query after ingestion"
     )
     parser.add_argument(
         "--purge",
         action="store_true",
-        help="⚠️  DESTRUCTIVE: Delete ALL documents from ChromaDB collection"
+        help="⚠️  DESTRUCTIVE: Delete ALL documents from ChromaDB collection",
     )
     args = parser.parse_args()
 
-    logging.basicConfig(
-        level=logging.DEBUG,
-        format="%(levelname)-8s | %(message)s"
-    )
+    logging.basicConfig(level=logging.DEBUG, format="%(levelname)-8s | %(message)s")
 
     # Handle purge command
     if args.purge:
-        print("\n" + "="*70)
+        print("\n" + "=" * 70)
         print("⚠️  CHROMADB PURGE - DESTRUCTIVE OPERATION")
-        print("="*70 + "\n")
+        print("=" * 70 + "\n")
 
         db = SprintChromaDB()
         stats_before = db.get_collection_stats()
@@ -932,12 +957,12 @@ if __name__ == "__main__":
         print(f"   Documents deleted: {result.get('documents_deleted', 0)}")
         print(f"   Collection: {result.get('collection', 'unknown')}")
         print(f"   Status: {'✅ Success' if result.get('purged') else '❌ Failed'}\n")
-        print("="*70 + "\n")
+        print("=" * 70 + "\n")
         exit(0)
 
-    print("\n" + "="*70)
+    print("\n" + "=" * 70)
     print("🚀 SPRINT INTELLIGENCE RAG INGESTION PIPELINE")
-    print("="*70 + "\n")
+    print("=" * 70 + "\n")
 
     db = SprintChromaDB()
     stats_before = db.get_collection_stats()
@@ -972,27 +997,25 @@ if __name__ == "__main__":
     print(f"\n📊 Database status AFTER ingestion:")
     print(f"   Collection: {stats_after['collection']}")
     print(f"   Total documents: {stats_after['total_documents']}")
-    docs_added = stats_after['total_documents'] - stats_before['total_documents']
+    docs_added = stats_after["total_documents"] - stats_before["total_documents"]
     print(f"   Documents added: {docs_added}\n")
 
     # Optional test query
     if args.query_test and args.org and args.repo:
-        print(f"{'='*70}")
+        print(f"{'=' * 70}")
         print("🧪 RUNNING TEST RAG QUERY")
-        print(f"{'='*70}\n")
+        print(f"{'=' * 70}\n")
 
         logger.info(f"📍 Querying: {args.org}/{args.repo} sprint_005")
-        rag = db.query_similar_sprints(
-            owner=args.org, repo=args.repo, sprint_id="sprint_005"
-        )
+        rag = db.query_similar_sprints(owner=args.org, repo=args.repo, sprint_id="sprint_005")
         print(f"✅ Test query completed successfully!")
         print(f"   Similar sprints found: {len(rag['similar_sprints'])}")
         print(f"   Evidence citations: {len(rag['evidence_citations'])}")
         if rag["similar_sprints"]:
-            top = rag['similar_sprints'][0]
+            top = rag["similar_sprints"][0]
             print(f"   Top match: {top['sprint_id']} (similarity: {top['similarity']:.3f})")
         print()
 
-    print("="*70)
+    print("=" * 70)
     print("✨ RAG INGESTION PIPELINE COMPLETE")
-    print("="*70 + "\n")
+    print("=" * 70 + "\n")

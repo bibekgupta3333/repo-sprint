@@ -17,13 +17,12 @@ Targets Objective 4: LoRA Fine-Tuning Pipeline for Continuous Learning
 import json
 import logging
 import sys
-from pathlib import Path
-from typing import Any, Optional
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
+from typing import Any, Optional
 
 # Allow imports from project root
-
 from sprint_agents.state import OrchestratorState
 from sprint_agents.tools import ToolRegistry
 
@@ -31,6 +30,7 @@ from sprint_agents.tools import ToolRegistry
 @dataclass
 class ProjectPerformance:
     """Tracks performance metrics for a specific project/repository."""
+
     project_id: str
     baseline_f1: float  # Initial model F1 score
     current_f1: float  # Latest observed F1 score
@@ -43,6 +43,7 @@ class ProjectPerformance:
 @dataclass
 class AdapterConfig:
     """Configuration for a LoRA adapter."""
+
     adapter_id: str
     project_id: str
     rank: int = 8
@@ -57,6 +58,7 @@ class AdapterConfig:
 @dataclass
 class AdapterMetrics:
     """Training and evaluation metrics for an adapter."""
+
     adapter_id: str
     f1_before: float  # F1 before fine-tuning
     f1_after: float  # F1 after fine-tuning
@@ -122,9 +124,7 @@ class LoRATrainingOrchestratorAgent:
 
             # Step 3: Update performance tracking
             project_perf = self._update_performance(
-                tracker=performance_tracker,
-                project_id=project_id,
-                current_f1=current_f1
+                tracker=performance_tracker, project_id=project_id, current_f1=current_f1
             )
 
             # Step 4: Check for drift
@@ -139,9 +139,7 @@ class LoRATrainingOrchestratorAgent:
 
                 # Step 5: Trigger LoRA fine-tuning
                 adapter_metrics = self._trigger_lora_training(
-                    state=state,
-                    project_id=project_id,
-                    performance=project_perf
+                    state=state, project_id=project_id, performance=project_perf
                 )
 
                 if adapter_metrics:
@@ -247,10 +245,7 @@ class LoRATrainingOrchestratorAgent:
         return 0.5  # Default baseline
 
     def _update_performance(
-        self,
-        tracker: dict[str, ProjectPerformance],
-        project_id: str,
-        current_f1: float
+        self, tracker: dict[str, ProjectPerformance], project_id: str, current_f1: float
     ) -> ProjectPerformance:
         """Update or create project performance record.
 
@@ -262,7 +257,7 @@ class LoRATrainingOrchestratorAgent:
                 project_id=project_id,
                 baseline_f1=current_f1,  # First observation is baseline
                 current_f1=current_f1,
-                num_observations=1
+                num_observations=1,
             )
         else:
             # Update existing record
@@ -293,10 +288,7 @@ class LoRATrainingOrchestratorAgent:
     # ================================================================ #
 
     def _trigger_lora_training(
-        self,
-        state: OrchestratorState,
-        project_id: str,
-        performance: ProjectPerformance
+        self, state: OrchestratorState, project_id: str, performance: ProjectPerformance
     ) -> Optional[AdapterMetrics]:
         """Trigger LoRA fine-tuning when drift detected.
 
@@ -325,7 +317,7 @@ class LoRATrainingOrchestratorAgent:
             metrics = self._simulate_lora_training(
                 config=adapter_config,
                 training_examples=training_examples,
-                baseline_f1=performance.baseline_f1
+                baseline_f1=performance.baseline_f1,
             )
 
             if metrics and metrics.f1_after > performance.current_f1:
@@ -345,10 +337,7 @@ class LoRATrainingOrchestratorAgent:
         return None
 
     def _collect_training_examples(
-        self,
-        state: OrchestratorState,
-        project_id: str,
-        max_examples: int = 100
+        self, state: OrchestratorState, project_id: str, max_examples: int = 100
     ) -> list[dict]:
         """Collect training examples for LoRA fine-tuning.
 
@@ -363,7 +352,7 @@ class LoRATrainingOrchestratorAgent:
 
         # Source 1: Recent misclassifications from identified_risks
         if hasattr(state, "identified_risks") and state.identified_risks:
-            for risk in state.identified_risks[:max_examples // 2]:
+            for risk in state.identified_risks[: max_examples // 2]:
                 if hasattr(risk, "dict"):
                     example = risk.dict()
                 elif isinstance(risk, dict):
@@ -377,7 +366,7 @@ class LoRATrainingOrchestratorAgent:
 
         # Source 2: Synthetic sprints (edge cases)
         if hasattr(state, "synthetic_sprints") and state.synthetic_sprints:
-            for sprint in state.synthetic_sprints[:max_examples // 2]:
+            for sprint in state.synthetic_sprints[: max_examples // 2]:
                 if isinstance(sprint, dict):
                     metrics = sprint.get("metrics", {})
                     if metrics:
@@ -398,6 +387,7 @@ class LoRATrainingOrchestratorAgent:
         Standard config: rank=8, 3 epochs, 1e-4 learning rate.
         """
         from datetime import datetime
+
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         adapter_id = f"lora_{project_id.replace('/', '_')}_{timestamp}"
 
@@ -409,14 +399,11 @@ class LoRATrainingOrchestratorAgent:
             target_modules=["q_proj", "v_proj", "k_proj"],
             epochs=3,
             learning_rate=1e-4,
-            batch_size=16
+            batch_size=16,
         )
 
     def _simulate_lora_training(
-        self,
-        config: AdapterConfig,
-        training_examples: list[dict],
-        baseline_f1: float
+        self, config: AdapterConfig, training_examples: list[dict], baseline_f1: float
     ) -> AdapterMetrics:
         """Simulate LoRA fine-tuning (real training would use transformers library).
 
@@ -442,16 +429,12 @@ class LoRATrainingOrchestratorAgent:
             validation_loss=0.28,  # Simulated
             training_samples=len(training_examples),
             training_time_seconds=120.0,  # Simulated: 2 minutes
-            status="complete"
+            status="complete",
         )
 
         return metrics
 
-    def _register_adapter(
-        self,
-        config: AdapterConfig,
-        metrics: AdapterMetrics
-    ) -> None:
+    def _register_adapter(self, config: AdapterConfig, metrics: AdapterMetrics) -> None:
         """Register adapter in version control system.
 
         In production, this would save adapter weights and metadata

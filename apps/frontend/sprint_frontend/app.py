@@ -22,12 +22,12 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from sprint_agents.state import OrchestratorState, GitHubIssue
 from sprint_agents.orchestrator import MasterOrchestrator
+from sprint_agents.state import GitHubIssue, OrchestratorState
 from sprint_agents.tools import sanitize_result_payload as guardrail_result_payload
-
 from sprint_common.paths import PROJECT_ROOT as ROOT_DIR  # noqa: E402
 from sprint_common.paths import subprocess_env  # noqa: E402
+
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 INFERENCE_HISTORY_DIR = ROOT_DIR / "artifacts" / "inference_history"
 MAX_ORG_RUNS = 50
@@ -119,12 +119,10 @@ def _seed_features_from_sprint(sprint: dict[str, Any]) -> dict[str, Any]:
     closed_issues = sum(1 for i in issues if _state(i) == "closed")
     total_prs = len(prs)
     merged_prs = sum(
-        1 for p in prs
-        if isinstance(p, dict) and (
-            p.get("merged") is True
-            or p.get("merged_at")
-            or _state(p) in ("merged", "closed")
-        )
+        1
+        for p in prs
+        if isinstance(p, dict)
+        and (p.get("merged") is True or p.get("merged_at") or _state(p) in ("merged", "closed"))
     )
 
     # Sprint length (days) from milestone dates; default to 14.
@@ -139,21 +137,19 @@ def _seed_features_from_sprint(sprint: dict[str, Any]) -> dict[str, Any]:
     except Exception:
         pass
 
-    unique_authors = len({
-        _commit_author_key(c) for c in commits if isinstance(c, dict)
-    } - {""})
+    unique_authors = len({_commit_author_key(c) for c in commits if isinstance(c, dict)} - {""})
 
     resolution_rate = closed_issues / total_issues if total_issues else 0.0
-    merge_rate      = merged_prs  / total_prs    if total_prs    else 0.0
-    commit_freq     = len(commits) / duration_days
+    merge_rate = merged_prs / total_prs if total_prs else 0.0
+    commit_freq = len(commits) / duration_days
 
     return {
         "activity": {
             "issue_resolution_rate": float(resolution_rate),
-            "pr_merge_rate":         float(merge_rate),
-            "commit_frequency":      float(commit_freq),
-            "stalled_issues":        float(total_issues - closed_issues),
-            "unreviewed_prs":        float(total_prs - merged_prs),
+            "pr_merge_rate": float(merge_rate),
+            "commit_frequency": float(commit_freq),
+            "stalled_issues": float(total_issues - closed_issues),
+            "unreviewed_prs": float(total_prs - merged_prs),
         },
         "code": {"code_concentration": 0.0},
         "team": {
@@ -172,9 +168,7 @@ def _state_to_result_json(result_state: OrchestratorState) -> dict[str, Any]:
             return obj.isoformat()
         raise TypeError
 
-    return _sanitize_result_payload(
-        json.loads(json.dumps(result_dict, default=_safe))
-    )
+    return _sanitize_result_payload(json.loads(json.dumps(result_dict, default=_safe)))
 
 
 def _build_result_summary(result_json: dict[str, Any]) -> dict[str, Any]:
@@ -202,7 +196,11 @@ def _build_result_summary(result_json: dict[str, Any]) -> dict[str, Any]:
 
 def _run_metadata(entry: dict[str, Any]) -> dict[str, Any]:
     result_json = entry.get("result", {})
-    summary = _build_result_summary(result_json) if isinstance(result_json, dict) else entry.get("summary", {})
+    summary = (
+        _build_result_summary(result_json)
+        if isinstance(result_json, dict)
+        else entry.get("summary", {})
+    )
     return {
         "run_id": entry.get("run_id"),
         "created_at": entry.get("created_at"),
@@ -307,7 +305,11 @@ def _collect_org_index() -> list[dict[str, Any]]:
             latest = {}
 
         latest_result = latest.get("result", {})
-        latest_summary = _build_result_summary(latest_result) if isinstance(latest_result, dict) else latest.get("summary", {})
+        latest_summary = (
+            _build_result_summary(latest_result)
+            if isinstance(latest_result, dict)
+            else latest.get("summary", {})
+        )
 
         org_index.append(
             {
@@ -384,7 +386,9 @@ def _parse_repo_names(raw_repos: Any) -> list[str]:
     return repos
 
 
-async def _parse_request_json_object(request: Request) -> tuple[dict[str, Any] | None, JSONResponse | None]:
+async def _parse_request_json_object(
+    request: Request,
+) -> tuple[dict[str, Any] | None, JSONResponse | None]:
     try:
         body = await request.json()
     except json.JSONDecodeError:
@@ -447,19 +451,28 @@ def _build_org_pipeline_command(body: dict[str, Any]) -> tuple[list[str], dict[s
     if synthetic_count < 1:
         raise ValueError("synthetic_count must be >= 1.")
 
-    cmd: list[str] = [sys.executable, "-m", "sprint_cli.run_org_pipeline", org_link, "--repo-count", str(repo_count)]
+    cmd: list[str] = [
+        sys.executable,
+        "-m",
+        "sprint_cli.run_org_pipeline",
+        org_link,
+        "--repo-count",
+        str(repo_count),
+    ]
     if repos:
         cmd.extend(["--repos", *repos])
     if include_forks:
         cmd.append("--include-forks")
     cmd.extend(["--synthetic-step", synthetic_step])
     if synthetic_step == "generate":
-        cmd.extend([
-            "--synthetic-count",
-            str(synthetic_count),
-            "--synthetic-personas",
-            synthetic_personas,
-        ])
+        cmd.extend(
+            [
+                "--synthetic-count",
+                str(synthetic_count),
+                "--synthetic-personas",
+                synthetic_personas,
+            ]
+        )
     if no_query_test:
         cmd.append("--no-query-test")
     if dry_run:
@@ -484,7 +497,8 @@ async def _run_org_pipeline_command(
     try:
         process = await asyncio.create_subprocess_exec(
             *cmd,
-            cwd=str(ROOT_DIR),            env=subprocess_env(),
+            cwd=str(ROOT_DIR),
+            env=subprocess_env(),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
@@ -576,7 +590,6 @@ async def _run_org_pipeline_job(job_id: str, cmd: list[str], context: dict[str, 
     job["finished_at"] = finished_at
 
 
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global orchestrator
@@ -593,10 +606,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Sprint Intelligence Agent",
-    description=(
-        "Multi-agent LLM system for real-time, "
-        "explainable sprint health assessments"
-    ),
+    description=("Multi-agent LLM system for real-time, explainable sprint health assessments"),
     lifespan=lifespan,
 )
 
@@ -607,6 +617,7 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 # ═══════════════════════════════════════════════════════════════
 # API Endpoints
 # ═══════════════════════════════════════════════════════════════
+
 
 @app.get("/", response_class=HTMLResponse)
 async def index():
@@ -628,14 +639,12 @@ async def get_available_models():
     if orchestrator is None:
         return JSONResponse(
             status_code=503,
-            content={
-                "error": "Orchestrator not initialised",
-                "models": []
-            },
+            content={"error": "Orchestrator not initialised", "models": []},
         )
 
     try:
         import httpx
+
         ollama_base_url = orchestrator.ollama_client.base_url
         logger.debug(f"Fetching models from: {ollama_base_url}/api/tags")
         with httpx.Client(timeout=10) as client:
@@ -650,11 +659,13 @@ async def get_available_models():
             for model in models:
                 model_name = model.get("name", "")
                 if model_name:
-                    model_list.append({
-                        "name": model_name,
-                        "digest": model.get("digest", ""),
-                        "size": model.get("size", 0),
-                    })
+                    model_list.append(
+                        {
+                            "name": model_name,
+                            "digest": model.get("digest", ""),
+                            "size": model.get("size", 0),
+                        }
+                    )
 
             # Sort by name
             model_list.sort(key=lambda x: x["name"])
@@ -672,25 +683,20 @@ async def get_available_models():
     except Exception as e:
         logger.warning(f"Failed to fetch available models: {e}")
         import traceback
+
         logger.debug(traceback.format_exc())
         return JSONResponse(
             status_code=500,
-            content={
-                "error": f"Failed to fetch models: {str(e)}",
-                "models": []
-            },
+            content={"error": f"Failed to fetch models: {str(e)}", "models": []},
         )
+
+
 async def analyze(request: Request):
     global last_result
     if orchestrator is None:
         return JSONResponse(
             status_code=503,
-            content={
-                "error": (
-                    "Orchestrator not initialised. "
-                    "Check Ollama connection."
-                )
-            },
+            content={"error": ("Orchestrator not initialised. Check Ollama connection.")},
         )
 
     body = await request.json()
@@ -719,16 +725,16 @@ async def analyze(request: Request):
                 repositories=repositories,
                 eval_mode=eval_mode,
                 milestone_data={
-                    "created_at": (
-                        now - timedelta(days=14)
-                    ).isoformat(),
+                    "created_at": (now - timedelta(days=14)).isoformat(),
                     "due_on": now.isoformat(),
                 },
             )
 
             loop = asyncio.get_event_loop()
             result_state = await loop.run_in_executor(
-                None, orchestrator.invoke, input_state,
+                None,
+                orchestrator.invoke,
+                input_state,
             )
 
             result_json = _state_to_result_json(result_state)
@@ -747,13 +753,15 @@ async def analyze(request: Request):
                 logger.warning("Could not persist org run history: %s", persist_exc)
 
             last_result = result_json
-            return JSONResponse(content={
-                "status": "success",
-                "organization": organization,
-                "run_id": run_entry.get("run_id") if run_entry else None,
-                "result": result_json,
-                "model_used": model_name or original_model,
-            })
+            return JSONResponse(
+                content={
+                    "status": "success",
+                    "organization": organization,
+                    "run_id": run_entry.get("run_id") if run_entry else None,
+                    "result": result_json,
+                    "model_used": model_name or original_model,
+                }
+            )
         finally:
             # Restore original model
             if model_name and model_name != original_model:
@@ -775,12 +783,7 @@ async def analyze_mock(request: Request):
     if orchestrator is None:
         return JSONResponse(
             status_code=503,
-            content={
-                "error": (
-                    "Orchestrator not initialised. "
-                    "Check Ollama connection."
-                )
-            },
+            content={"error": ("Orchestrator not initialised. Check Ollama connection.")},
         )
 
     body = await request.json()
@@ -790,19 +793,24 @@ async def analyze_mock(request: Request):
         now = datetime.now()
         issues = [
             GitHubIssue(
-                number=1, title="Fix authentication bug",
+                number=1,
+                title="Fix authentication bug",
                 body="Users unable to login with OAuth",
-                state="closed", labels=["bug", "priority-high"],
+                state="closed",
+                labels=["bug", "priority-high"],
                 created_at=(now - timedelta(days=5)).isoformat(),
             ),
             GitHubIssue(
-                number=2, title="Add dark mode support",
+                number=2,
+                title="Add dark mode support",
                 body="UI redesign for dark theme",
-                state="open", labels=["feature", "ui"],
+                state="open",
+                labels=["feature", "ui"],
                 created_at=(now - timedelta(days=10)).isoformat(),
             ),
             GitHubIssue(
-                number=3, title="Optimize database queries",
+                number=3,
+                title="Optimize database queries",
                 body="Performance improvement for slow reports",
                 state="open",
                 labels=["performance", "backend"],
@@ -817,16 +825,16 @@ async def analyze_mock(request: Request):
             github_prs=[],
             commits=[],
             milestone_data={
-                "created_at": (
-                    now - timedelta(days=7)
-                ).isoformat(),
+                "created_at": (now - timedelta(days=7)).isoformat(),
                 "due_on": now.isoformat(),
             },
         )
 
         loop = asyncio.get_event_loop()
         result_state = await loop.run_in_executor(
-            None, orchestrator.invoke, input_state,
+            None,
+            orchestrator.invoke,
+            input_state,
         )
 
         result_json = _state_to_result_json(result_state)
@@ -845,12 +853,14 @@ async def analyze_mock(request: Request):
             logger.warning("Could not persist org run history: %s", persist_exc)
 
         last_result = result_json
-        return JSONResponse(content={
-            "status": "success",
-            "organization": organization,
-            "run_id": run_entry.get("run_id") if run_entry else None,
-            "result": result_json,
-        })
+        return JSONResponse(
+            content={
+                "status": "success",
+                "organization": organization,
+                "run_id": run_entry.get("run_id") if run_entry else None,
+                "result": result_json,
+            }
+        )
 
     except Exception as exc:
         tb = traceback.format_exc()
@@ -958,6 +968,7 @@ async def get_org_result_history(organization: str, limit: int = 12):
 # Sprint JSON Analysis Endpoint
 # ═══════════════════════════════════════════════════════════════
 
+
 @app.post("/api/analyze/sprint")
 async def analyze_sprint(request: Request):
     """Analyze a sprint from user-provided JSON data with owner/repo."""
@@ -998,8 +1009,10 @@ async def analyze_sprint(request: Request):
 
         try:
             # Parse sprint data — accept single sprint or array
-            sprint = sprint_data if isinstance(sprint_data, dict) else (
-                sprint_data[0] if isinstance(sprint_data, list) and sprint_data else {}
+            sprint = (
+                sprint_data
+                if isinstance(sprint_data, dict)
+                else (sprint_data[0] if isinstance(sprint_data, list) and sprint_data else {})
             )
 
             now = datetime.now()
@@ -1007,15 +1020,17 @@ async def analyze_sprint(request: Request):
             # Extract issues from sprint data
             issues = []
             for raw_issue in sprint.get("issues", []):
-                issues.append(GitHubIssue(
-                    number=raw_issue.get("number", 0),
-                    title=raw_issue.get("title", ""),
-                    body=raw_issue.get("body"),
-                    state=raw_issue.get("state", "open"),
-                    labels=raw_issue.get("labels", []),
-                    created_at=raw_issue.get("created_at"),
-                    updated_at=raw_issue.get("updated_at"),
-                ))
+                issues.append(
+                    GitHubIssue(
+                        number=raw_issue.get("number", 0),
+                        title=raw_issue.get("title", ""),
+                        body=raw_issue.get("body"),
+                        state=raw_issue.get("state", "open"),
+                        labels=raw_issue.get("labels", []),
+                        created_at=raw_issue.get("created_at"),
+                        updated_at=raw_issue.get("updated_at"),
+                    )
+                )
 
             # Extract PRs
             prs = sprint.get("pull_requests", sprint.get("prs", []))
@@ -1036,11 +1051,13 @@ async def analyze_sprint(request: Request):
                 github_issues=issues,
                 github_prs=prs,
                 commits=commits,
-                features=_seed_features_from_sprint({
-                    **sprint,
-                    "start_date": start_date,
-                    "end_date": end_date,
-                }),
+                features=_seed_features_from_sprint(
+                    {
+                        **sprint,
+                        "start_date": start_date,
+                        "end_date": end_date,
+                    }
+                ),
                 milestone_data={
                     "created_at": start_date,
                     "due_on": end_date,
@@ -1049,7 +1066,9 @@ async def analyze_sprint(request: Request):
 
             loop = asyncio.get_event_loop()
             result_state = await loop.run_in_executor(
-                None, orchestrator.invoke, input_state,
+                None,
+                orchestrator.invoke,
+                input_state,
             )
 
             result_json = _state_to_result_json(result_state)
@@ -1067,13 +1086,15 @@ async def analyze_sprint(request: Request):
                 logger.warning("Could not persist org run history: %s", persist_exc)
 
             last_result = result_json
-            return JSONResponse(content={
-                "status": "success",
-                "organization": owner,
-                "run_id": run_entry.get("run_id") if run_entry else None,
-                "result": result_json,
-                "model_used": model_name or original_model,
-            })
+            return JSONResponse(
+                content={
+                    "status": "success",
+                    "organization": owner,
+                    "run_id": run_entry.get("run_id") if run_entry else None,
+                    "result": result_json,
+                    "model_used": model_name or original_model,
+                }
+            )
         finally:
             # Restore original model
             if model_name and model_name != original_model:
@@ -1157,7 +1178,9 @@ async def analyze_query(request: Request):
 
             loop = asyncio.get_event_loop()
             result_state = await loop.run_in_executor(
-                None, orchestrator.invoke, input_state,
+                None,
+                orchestrator.invoke,
+                input_state,
             )
 
             result_json = _state_to_result_json(result_state)
@@ -1175,13 +1198,15 @@ async def analyze_query(request: Request):
                 logger.warning("Could not persist org run history: %s", persist_exc)
 
             last_result = result_json
-            return JSONResponse(content={
-                "status": "success",
-                "organization": owner,
-                "run_id": run_entry.get("run_id") if run_entry else None,
-                "result": result_json,
-                "model_used": model_name or original_model,
-            })
+            return JSONResponse(
+                content={
+                    "status": "success",
+                    "organization": owner,
+                    "run_id": run_entry.get("run_id") if run_entry else None,
+                    "result": result_json,
+                    "model_used": model_name or original_model,
+                }
+            )
         finally:
             # Restore original model
             if model_name and model_name != original_model:
@@ -1201,14 +1226,13 @@ async def analyze_query(request: Request):
 # Data Loading Endpoints
 # ═══════════════════════════════════════════════════════════════
 
+
 @app.get("/api/data/sprints")
 async def list_sprint_files():
     """List available sprint JSON files in data/ directory."""
     data_dir = ROOT_DIR / "data"
     files = sorted(data_dir.glob("*_sprints*.json"))
-    return JSONResponse(content={
-        "files": [f"data/{f.name}" for f in files]
-    })
+    return JSONResponse(content={"files": [f"data/{f.name}" for f in files]})
 
 
 @app.get("/api/data/sprint/{filename:path}")
@@ -1316,6 +1340,7 @@ async def get_org_pipeline_ingestion_status(job_id: str):
 # ═══════════════════════════════════════════════════════════════
 # Legacy HTML (kept for /legacy route)
 # ═══════════════════════════════════════════════════════════════
+
 
 @app.get("/legacy", response_class=HTMLResponse)
 async def legacy_index():
@@ -1881,4 +1906,5 @@ function toggleLogs(){
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("sprint_frontend.app:app", host="0.0.0.0", port=8000, reload=True)

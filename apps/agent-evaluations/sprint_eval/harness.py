@@ -5,19 +5,19 @@ from __future__ import annotations
 import json
 import math
 import os
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sprint_agents.state import OrchestratorState, GitHubIssue
-from sprint_agents.tools import ToolRegistry
-from sprint_agents.llm_config import get_ollama_client
-from sprint_agents.dependency_graph_agent import DependencyGraphAgent
-from sprint_agents.synthetic_data_generator_agent import SyntheticDataGeneratorAgent
-from sprint_agents.lora_training_orchestrator_agent import LoRATrainingOrchestratorAgent
 from sprint_agents.agents import ExplainerAgent
+from sprint_agents.dependency_graph_agent import DependencyGraphAgent
+from sprint_agents.llm_config import get_ollama_client
+from sprint_agents.lora_training_orchestrator_agent import LoRATrainingOrchestratorAgent
 from sprint_agents.orchestrator import MasterOrchestrator
+from sprint_agents.state import GitHubIssue, OrchestratorState
+from sprint_agents.synthetic_data_generator_agent import SyntheticDataGeneratorAgent
+from sprint_agents.tools import ToolRegistry
 
 
 @dataclass
@@ -64,7 +64,9 @@ def _compute_wilson_ci(successes: int, total: int, z: float = 1.96) -> dict[str,
     }
 
 
-def _binomial_test_against_threshold(successes: int, total: int, threshold: float = 0.8) -> float | None:
+def _binomial_test_against_threshold(
+    successes: int, total: int, threshold: float = 0.8
+) -> float | None:
     """One-sided binomial test p-value for H1: true_pass_rate < threshold."""
     if total <= 0:
         return None
@@ -124,8 +126,8 @@ def _objective_cross_repo_detection(tool_registry: ToolRegistry) -> ObjectiveRes
         # Extract org/repo format from local path for consistent issue reference
         # If path is 'repos/owner/name', format as 'owner/name'; if 'name-only', use default org
         repo_path = repos[1].split(os.sep)[-1]
-        if '/' in repos[1]:
-            repo_ref = repos[1].split(os.sep)[-2] + '/' + repos[1].split(os.sep)[-1]
+        if "/" in repos[1]:
+            repo_ref = repos[1].split(os.sep)[-2] + "/" + repos[1].split(os.sep)[-1]
         else:
             repo_ref = f"local/{repo_path}"
         issue_body = f"Blocked by {repo_ref}#42"
@@ -204,7 +206,9 @@ def _objective_blocker_detection(tool_registry: ToolRegistry) -> ObjectiveResult
     )
     state = agent.execute(state)
 
-    has_blocker = any(getattr(r, "risk_type", "") == "stalled_blockers" for r in state.identified_risks)
+    has_blocker = any(
+        getattr(r, "risk_type", "") == "stalled_blockers" for r in state.identified_risks
+    )
     return ObjectiveResult(
         objective="objective_2_blocker_detection",
         passed=has_blocker,
@@ -392,8 +396,12 @@ def _evaluate_acceptance_gates(
     by_name = {r.objective: r for r in results}
 
     non_empty_objective_metrics = all((r.details.get("dataset_size", 0) or 0) > 0 for r in results)
-    cross_repo_real_local = by_name["objective_1_cross_repo_detection"].details.get("uses_local_repos", False)
-    synthetic_non_empty_validation = by_name["objective_3_cold_start_synthetic"].details.get("validation_count", 0) > 0
+    cross_repo_real_local = by_name["objective_1_cross_repo_detection"].details.get(
+        "uses_local_repos", False
+    )
+    synthetic_non_empty_validation = (
+        by_name["objective_3_cold_start_synthetic"].details.get("validation_count", 0) > 0
+    )
     fallback_rate_under_10 = strict_pipeline.get("fallback_rate", 1.0) < 0.10
 
     gates = [
@@ -442,7 +450,11 @@ def _build_claim_report(
     ]
 
     passed_eligible = sum(1 for r in eligible if r.passed)
-    claim_ready = bool(eligible) and all(g["passed"] for g in acceptance_gates) and passed_eligible == len(eligible)
+    claim_ready = (
+        bool(eligible)
+        and all(g["passed"] for g in acceptance_gates)
+        and passed_eligible == len(eligible)
+    )
 
     return {
         "mode": "strict",
@@ -481,7 +493,9 @@ def run_research_harness(
         "binomial_test_pvalue_vs_0_8": pvalue,
     }
 
-    acceptance_gates = _evaluate_acceptance_gates(results, strict_pipeline, include_statistics=ci is not None)
+    acceptance_gates = _evaluate_acceptance_gates(
+        results, strict_pipeline, include_statistics=ci is not None
+    )
     claim_report = _build_claim_report(results, acceptance_gates, stats)
 
     payload = {

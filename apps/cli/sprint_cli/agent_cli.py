@@ -3,19 +3,18 @@ Main entry point for sprint intelligence deep agent system.
 Supports CLI and API modes with LangChain DeepAgents orchestration.
 """
 
-import sys
 import json
 import logging
+import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
-from datetime import datetime
 
+from sprint_agents.llm_config import get_ollama_client, get_ollama_config
 from sprint_agents.orchestrator import create_orchestrator
 from sprint_agents.state import OrchestratorState
-from sprint_agents.llm_config import get_ollama_client, get_ollama_config
 from sprint_agents.tools import sanitize_result_payload
 from sprint_eval.harness import run_research_harness
-
 
 # Configure logging
 logging.basicConfig(
@@ -28,6 +27,7 @@ logger = logging.getLogger(__name__)
 # ============================================================================
 # CLI Interface
 # ============================================================================
+
 
 def run_sprint_analysis(
     repository_urls: list[str],
@@ -84,13 +84,9 @@ def run_sprint_analysis(
             "narrative": final_state.narrative_explanation,
             "run_metrics": final_state.run_metrics,
             "run_metrics_artifact": final_state.run_metrics_artifact,
-            "risks": [
-                r.dict() if hasattr(r, "dict") else r
-                for r in final_state.identified_risks
-            ],
+            "risks": [r.dict() if hasattr(r, "dict") else r for r in final_state.identified_risks],
             "recommendations": [
-                r.dict() if hasattr(r, "dict") else r
-                for r in final_state.recommendations
+                r.dict() if hasattr(r, "dict") else r for r in final_state.recommendations
             ],
             "execution_logs": final_state.execution_logs,
             "errors": final_state.errors,
@@ -129,24 +125,25 @@ def run_sprint_analysis(
 # CLI Commands
 # ============================================================================
 
+
 def cmd_analyze():
     """CLI command: analyze a repository."""
     import argparse
 
-    parser = argparse.ArgumentParser(
-        description="Sprint Intelligence Analysis"
-    )
+    parser = argparse.ArgumentParser(description="Sprint Intelligence Analysis")
     parser.add_argument(
         "repositories",
         nargs="+",
         help="GitHub repository URLs (e.g., owner/repo)",
     )
     parser.add_argument(
-        "-s", "--sprint-id",
+        "-s",
+        "--sprint-id",
         help="Sprint or milestone identifier",
     )
     parser.add_argument(
-        "-o", "--output",
+        "-o",
+        "--output",
         help="Output file for results (JSON)",
     )
     parser.add_argument(
@@ -214,18 +211,21 @@ def cmd_health_check():
     # Check dependencies
     try:
         import langgraph
+
         print("✓ LangGraph: OK")
     except ImportError:
         print("✗ LangGraph: NOT INSTALLED")
 
     try:
         import chromadb
+
         print("✓ ChromaDB: OK")
     except ImportError:
         print("✗ ChromaDB: NOT INSTALLED")
 
     try:
         import pydantic
+
         print("✓ Pydantic: OK")
     except ImportError:
         print("✗ Pydantic: NOT INSTALLED")
@@ -270,6 +270,7 @@ def cmd_research_harness():
 # ============================================================================
 # Main & Entry Point
 # ============================================================================
+
 
 def main():
     """Main CLI entry point."""

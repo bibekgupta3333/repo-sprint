@@ -37,53 +37,59 @@ class SprintAnalysisGuardrailTests(unittest.TestCase):
         self.assertLessEqual(result.sprint_analysis["health_score"], 100.0)
 
     def test_sanitize_result_payload_guardrails_all_user_facing_values(self) -> None:
-        sanitized = sanitize_result_payload({
-            "sprint_analysis": {
-                "completion_probability": 0.92,
-                "health_status": "unknown",
-                "confidence_score": 85,
-                "health_score": 922.01,
-                "delivery_score": 140,
-                "momentum_score": -3,
-                "quality_score": 101,
-                "collaboration_score": 0.35,
-                "dependency_risk_score": 160,
-                "key_signals": [" stalled reviews ", "", "stalled reviews"],
-            },
-            "identified_risks": [{
-                "risk_type": "Review Bottleneck",
-                "severity": 80,
-                "description": "slow review queue",
-                "affected_issues": ["#12", -3, 12, "foo"],
-            }],
-            "recommendations": [{
-                "title": "Speed reviews",
-                "description": "Shorten review latency",
-                "priority": "urgent",
-                "expected_impact": "Faster merges",
-                "action": "Rotate reviewers",
-                "evidence_source": 42,
-            }],
-            "run_metrics": {
-                "f1_score": 87,
-                "parse_success_rate": 140,
-                "fallback_rate": -5,
-                "citation_quality": {
-                    "total_citations": 2,
-                    "non_empty_citations": 5,
-                    "score": 175,
+        sanitized = sanitize_result_payload(
+            {
+                "sprint_analysis": {
+                    "completion_probability": 0.92,
+                    "health_status": "unknown",
+                    "confidence_score": 85,
+                    "health_score": 922.01,
+                    "delivery_score": 140,
+                    "momentum_score": -3,
+                    "quality_score": 101,
+                    "collaboration_score": 0.35,
+                    "dependency_risk_score": 160,
+                    "key_signals": [" stalled reviews ", "", "stalled reviews"],
                 },
-                "counts": {
-                    "risks": -4,
-                    "recommendations": 3,
-                    "errors": -1,
-                    "execution_logs": 8,
+                "identified_risks": [
+                    {
+                        "risk_type": "Review Bottleneck",
+                        "severity": 80,
+                        "description": "slow review queue",
+                        "affected_issues": ["#12", -3, 12, "foo"],
+                    }
+                ],
+                "recommendations": [
+                    {
+                        "title": "Speed reviews",
+                        "description": "Shorten review latency",
+                        "priority": "urgent",
+                        "expected_impact": "Faster merges",
+                        "action": "Rotate reviewers",
+                        "evidence_source": 42,
+                    }
+                ],
+                "run_metrics": {
+                    "f1_score": 87,
+                    "parse_success_rate": 140,
+                    "fallback_rate": -5,
+                    "citation_quality": {
+                        "total_citations": 2,
+                        "non_empty_citations": 5,
+                        "score": 175,
+                    },
+                    "counts": {
+                        "risks": -4,
+                        "recommendations": 3,
+                        "errors": -1,
+                        "execution_logs": 8,
+                    },
                 },
-            },
-            "evidence_citations": [" https://example.com/1 ", "", "https://example.com/1"],
-            "errors": [" bad output ", "", "bad output"],
-            "execution_logs": [" step 1 ", "step 1", "step 2"],
-        })
+                "evidence_citations": [" https://example.com/1 ", "", "https://example.com/1"],
+                "errors": [" bad output ", "", "bad output"],
+                "execution_logs": [" step 1 ", "step 1", "step 2"],
+            }
+        )
 
         analysis = sanitized["sprint_analysis"]
         self.assertAlmostEqual(analysis["completion_probability"], 92.0)
@@ -110,17 +116,23 @@ class SprintAnalysisGuardrailTests(unittest.TestCase):
         self.assertAlmostEqual(run_metrics["f1_score"], 0.87)
         self.assertAlmostEqual(run_metrics["parse_success_rate"], 1.0)
         self.assertAlmostEqual(run_metrics["fallback_rate"], 0.0)
-        self.assertEqual(run_metrics["citation_quality"], {
-            "total_citations": 2,
-            "non_empty_citations": 2,
-            "score": 1.0,
-        })
-        self.assertEqual(run_metrics["counts"], {
-            "risks": 0,
-            "recommendations": 3,
-            "errors": 0,
-            "execution_logs": 8,
-        })
+        self.assertEqual(
+            run_metrics["citation_quality"],
+            {
+                "total_citations": 2,
+                "non_empty_citations": 2,
+                "score": 1.0,
+            },
+        )
+        self.assertEqual(
+            run_metrics["counts"],
+            {
+                "risks": 0,
+                "recommendations": 3,
+                "errors": 0,
+                "execution_logs": 8,
+            },
+        )
 
         self.assertEqual(sanitized["evidence_citations"], ["https://example.com/1"])
         self.assertEqual(sanitized["errors"], ["bad output"])

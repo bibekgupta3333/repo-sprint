@@ -4,11 +4,11 @@ Tools represent distinct capabilities that agents can invoke.
 Compatible with LangChain's tool_choice and tool_use patterns.
 """
 
+import hashlib
 import json
 import logging
-from typing import Any, Optional
 from datetime import datetime, timedelta
-import hashlib
+from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -146,7 +146,10 @@ def normalize_sprint_analysis(analysis: Optional[dict[str, Any]]) -> dict[str, A
     if "reasoning" in normalized and normalized["reasoning"] is not None:
         normalized["reasoning"] = str(normalized["reasoning"])
 
-    if "predicted_completion_date" in normalized and normalized["predicted_completion_date"] is not None:
+    if (
+        "predicted_completion_date" in normalized
+        and normalized["predicted_completion_date"] is not None
+    ):
         normalized["predicted_completion_date"] = str(normalized["predicted_completion_date"])
 
     if "key_signals" in normalized:
@@ -164,9 +167,14 @@ def normalize_risk_item(risk: Any) -> dict[str, Any]:
         source = {}
 
     normalized = {
-        "risk_type": _normalize_string(source.get("risk_type"), "delivery_risk").lower().replace("-", "_").replace(" ", "_"),
+        "risk_type": _normalize_string(source.get("risk_type"), "delivery_risk")
+        .lower()
+        .replace("-", "_")
+        .replace(" ", "_"),
         "severity": round(_normalize_unit_interval(source.get("severity", 0.5), 0.5), 4),
-        "description": _normalize_string(source.get("description"), "Risk identified from sprint signals"),
+        "description": _normalize_string(
+            source.get("description"), "Risk identified from sprint signals"
+        ),
         "affected_issues": _normalize_issue_numbers(source.get("affected_issues", [])),
     }
 
@@ -196,10 +204,18 @@ def normalize_recommendation_item(recommendation: Any) -> dict[str, Any]:
 
     normalized = {
         "title": _normalize_string(source.get("title"), "Mitigate sprint delivery risk"),
-        "description": _normalize_string(source.get("description"), "Apply a concrete mitigation with ownership and measurable checkpoints."),
+        "description": _normalize_string(
+            source.get("description"),
+            "Apply a concrete mitigation with ownership and measurable checkpoints.",
+        ),
         "priority": priority_aliases.get(priority, "medium"),
-        "expected_impact": _normalize_string(source.get("expected_impact"), "Higher sprint predictability and lower blocker escalation risk"),
-        "action": _normalize_string(source.get("action"), "Assign an owner, define next actions, and review progress daily."),
+        "expected_impact": _normalize_string(
+            source.get("expected_impact"),
+            "Higher sprint predictability and lower blocker escalation risk",
+        ),
+        "action": _normalize_string(
+            source.get("action"), "Assign an owner, define next actions, and review progress daily."
+        ),
     }
 
     evidence_source = _normalize_string(source.get("evidence_source"))
@@ -240,7 +256,9 @@ def normalize_run_metrics(metrics: Optional[dict[str, Any]]) -> dict[str, Any]:
             "total_citations": total_citations,
             "non_empty_citations": non_empty_citations,
             "score": round(
-                _normalize_unit_interval(citation_quality.get("score", default_score), default_score),
+                _normalize_unit_interval(
+                    citation_quality.get("score", default_score), default_score
+                ),
                 4,
             ),
         }
@@ -288,22 +306,25 @@ def sanitize_result_payload(result_payload: Optional[dict[str, Any]]) -> dict[st
                 analysis_summary.get("health_status"),
                 default=default_status,
             )
-        for count_key in ["risks_count", "recommendations_count", "risk_count", "recommendation_count"]:
+        for count_key in [
+            "risks_count",
+            "recommendations_count",
+            "risk_count",
+            "recommendation_count",
+        ]:
             if count_key in analysis_summary:
-                analysis_summary[count_key] = _normalize_non_negative_int(analysis_summary.get(count_key, 0), 0)
+                analysis_summary[count_key] = _normalize_non_negative_int(
+                    analysis_summary.get(count_key, 0), 0
+                )
         sanitized["analysis"] = analysis_summary
 
     if isinstance(sanitized.get("identified_risks"), list):
         sanitized["identified_risks"] = [
-            normalize_risk_item(risk)
-            for risk in sanitized.get("identified_risks", [])
+            normalize_risk_item(risk) for risk in sanitized.get("identified_risks", [])
         ]
 
     if isinstance(sanitized.get("risks"), list):
-        sanitized["risks"] = [
-            normalize_risk_item(risk)
-            for risk in sanitized.get("risks", [])
-        ]
+        sanitized["risks"] = [normalize_risk_item(risk) for risk in sanitized.get("risks", [])]
 
     if isinstance(sanitized.get("recommendations"), list):
         sanitized["recommendations"] = [
@@ -321,7 +342,9 @@ def sanitize_result_payload(result_payload: Optional[dict[str, Any]]) -> dict[st
         sanitized["narrative"] = str(sanitized["narrative"])
 
     if "evidence_citations" in sanitized:
-        sanitized["evidence_citations"] = _normalize_string_list(sanitized.get("evidence_citations"))
+        sanitized["evidence_citations"] = _normalize_string_list(
+            sanitized.get("evidence_citations")
+        )
 
     if "execution_logs" in sanitized:
         sanitized["execution_logs"] = _normalize_string_list(sanitized.get("execution_logs"))
@@ -347,7 +370,9 @@ def guardrail_state_results(state: Any) -> Any:
     if hasattr(state, "recommendations"):
         normalized_recommendations = []
         for recommendation in list(getattr(state, "recommendations", []) or []):
-            normalized_recommendations.append(Recommendation(**normalize_recommendation_item(recommendation)))
+            normalized_recommendations.append(
+                Recommendation(**normalize_recommendation_item(recommendation))
+            )
         state.recommendations = normalized_recommendations
 
     if hasattr(state, "evidence_citations"):
@@ -369,6 +394,7 @@ def guardrail_state_results(state: Any) -> Any:
 # GitHub Data Tools
 # ============================================================================
 
+
 class GitHubDataTool:
     """Fetch and cache GitHub data (issues, PRs, commits)."""
 
@@ -379,6 +405,7 @@ class GitHubDataTool:
     def _initialize_cache(self) -> None:
         """Initialize cache directory."""
         import os
+
         os.makedirs(self.cache_dir, exist_ok=True)
 
     def _get_cache_key(self, repo_url: str, data_type: str) -> str:
@@ -513,6 +540,7 @@ class GitHubDataTool:
 # Feature Extraction Tools
 # ============================================================================
 
+
 class FeatureExtractionTool:
     """Extract and compute sprint metrics from raw GitHub data."""
 
@@ -636,7 +664,8 @@ class FeatureExtractionTool:
 
         return {
             "temporal": self.compute_temporal_features(
-                issues, prs,
+                issues,
+                prs,
                 github_data.get("sprint_start", ""),
                 github_data.get("sprint_end", ""),
             ),
@@ -649,6 +678,7 @@ class FeatureExtractionTool:
 # Vector Store Tools (ChromaDB)
 # ============================================================================
 
+
 class VectorStoreTool:
     """Store and retrieve sprint embeddings for RAG."""
 
@@ -660,12 +690,12 @@ class VectorStoreTool:
         """Initialize or connect to ChromaDB."""
         try:
             import chromadb
+
             # Handle stale ONNX model cache (Errno 17: File exists)
             self._fix_onnx_cache()
             self.client = chromadb.PersistentClient(path=self.db_path)
             self.collection = self.client.get_or_create_collection(
-                name="sprints",
-                metadata={"hnsw:space": "cosine"}
+                name="sprints", metadata={"hnsw:space": "cosine"}
             )
             logger.info(f"ChromaDB initialized at {self.db_path}")
         except ImportError:
@@ -682,9 +712,8 @@ class VectorStoreTool:
         """Fix stale ONNX model cache that causes [Errno 17]."""
         import os
         import shutil
-        cache_path = os.path.expanduser(
-            "~/.cache/chroma/onnx_models/all-MiniLM-L6-v2"
-        )
+
+        cache_path = os.path.expanduser("~/.cache/chroma/onnx_models/all-MiniLM-L6-v2")
         if os.path.exists(cache_path) and not os.path.isdir(cache_path):
             # It's a file but should be a directory — remove it
             os.remove(cache_path)
@@ -755,11 +784,9 @@ class VectorStoreTool:
                 ):
                     # Convert distance to similarity (cosine: 0=identical, 1=opposite)
                     similarity = 1 - distance if distance else 0
-                    similar_sprints.append({
-                        "sprint_id": sprint_id,
-                        "similarity_score": similarity,
-                        **metadata
-                    })
+                    similar_sprints.append(
+                        {"sprint_id": sprint_id, "similarity_score": similarity, **metadata}
+                    )
                     scores.append(similarity)
 
             return {
@@ -809,11 +836,9 @@ class VectorStoreTool:
                 ):
                     # Convert distance to similarity
                     similarity = 1 - distance if distance else 0
-                    similar_sprints.append({
-                        "sprint_id": sprint_id,
-                        "similarity_score": similarity,
-                        **metadata
-                    })
+                    similar_sprints.append(
+                        {"sprint_id": sprint_id, "similarity_score": similarity, **metadata}
+                    )
                     scores.append(similarity)
 
             return {
@@ -849,13 +874,15 @@ class VectorStoreTool:
             if results and results.get("ids"):
                 for metadata in results.get("metadatas", []):
                     if metadata:
-                        interventions.append({
-                            "sprint_id": metadata.get("sprint_id"),
-                            "risk_type": metadata.get("risk_type"),
-                            "intervention": metadata.get("intervention"),
-                            "outcome": metadata.get("outcome"),
-                            "impact": metadata.get("impact"),
-                        })
+                        interventions.append(
+                            {
+                                "sprint_id": metadata.get("sprint_id"),
+                                "risk_type": metadata.get("risk_type"),
+                                "intervention": metadata.get("intervention"),
+                                "outcome": metadata.get("outcome"),
+                                "impact": metadata.get("impact"),
+                            }
+                        )
 
             return interventions
         except Exception as e:
@@ -866,6 +893,7 @@ class VectorStoreTool:
 # ============================================================================
 # LLM Inference Tools
 # ============================================================================
+
 
 class LLMInferenceTool:
     """Run LLM inference with structured prompting."""
@@ -1011,9 +1039,14 @@ Rules:
                 precedent_parts.append("Evidence URLs: " + ", ".join(evidence[:12]))
             current_analysis = rag_context.get("current_analysis", {})
             if current_analysis:
-                precedent_parts.append("Current analysis snapshot: " + json.dumps(current_analysis, ensure_ascii=True)[:700])
+                precedent_parts.append(
+                    "Current analysis snapshot: "
+                    + json.dumps(current_analysis, ensure_ascii=True)[:700]
+                )
 
-        precedent_str = "\n".join(precedent_parts) if precedent_parts else "No precedent data available."
+        precedent_str = (
+            "\n".join(precedent_parts) if precedent_parts else "No precedent data available."
+        )
 
         return f"""Generate interventions for these sprint risks.
 
@@ -1051,18 +1084,20 @@ Return only valid JSON. No markdown code blocks.
         """Parse LLM completion prediction response."""
         try:
             # Extract JSON from response
-            json_str = response[response.find("{"):response.rfind("}")+1]
+            json_str = response[response.find("{") : response.rfind("}") + 1]
             parsed = json.loads(json_str)
             if not isinstance(parsed, dict):
                 raise ValueError("Completion response must be a JSON object")
             return normalize_sprint_analysis(parsed)
         except (json.JSONDecodeError, ValueError):
-            return normalize_sprint_analysis({
-                "completion_probability": 50,
-                "health_status": "at_risk",
-                "confidence_score": 0.3,
-                "reasoning": f"Could not parse LLM response: {response[:100]}",
-            })
+            return normalize_sprint_analysis(
+                {
+                    "completion_probability": 50,
+                    "health_status": "at_risk",
+                    "confidence_score": 0.3,
+                    "reasoning": f"Could not parse LLM response: {response[:100]}",
+                }
+            )
 
     def _parse_risk_response(self, response: str) -> dict[str, Any]:
         """Parse LLM risk analysis response."""
@@ -1075,14 +1110,14 @@ Return only valid JSON. No markdown code blocks.
 
             # Case 1: direct array
             if "[" in cleaned and "]" in cleaned:
-                json_str = cleaned[cleaned.find("["):cleaned.rfind("]") + 1]
+                json_str = cleaned[cleaned.find("[") : cleaned.rfind("]") + 1]
                 parsed = json.loads(json_str)
                 if isinstance(parsed, list):
                     risks = [r for r in parsed if isinstance(r, dict)]
 
             # Case 2: wrapped object, e.g. {"risks": [...]}
             if not risks and "{" in cleaned and "}" in cleaned:
-                json_obj = cleaned[cleaned.find("{"):cleaned.rfind("}") + 1]
+                json_obj = cleaned[cleaned.find("{") : cleaned.rfind("}") + 1]
                 parsed_obj = json.loads(json_obj)
                 if isinstance(parsed_obj, dict) and isinstance(parsed_obj.get("risks"), list):
                     risks = [r for r in parsed_obj.get("risks", []) if isinstance(r, dict)]
@@ -1108,12 +1143,16 @@ Return only valid JSON. No markdown code blocks.
                     severity = 0.5
                 severity = max(0.0, min(1.0, severity))
 
-                normalized.append({
-                    "risk_type": str(risk.get("risk_type", "delivery_risk")),
-                    "severity": severity,
-                    "description": str(risk.get("description", "Risk identified from sprint signals")),
-                    "affected_issues": affected_issues,
-                })
+                normalized.append(
+                    {
+                        "risk_type": str(risk.get("risk_type", "delivery_risk")),
+                        "severity": severity,
+                        "description": str(
+                            risk.get("description", "Risk identified from sprint signals")
+                        ),
+                        "affected_issues": affected_issues,
+                    }
+                )
 
             return {"risks": normalized, "error": None}
         except (json.JSONDecodeError, ValueError):
@@ -1130,7 +1169,7 @@ Return only valid JSON. No markdown code blocks.
 
             # Case 1: direct array
             if "[" in cleaned and "]" in cleaned:
-                json_str = cleaned[cleaned.find("["):cleaned.rfind("]") + 1]
+                json_str = cleaned[cleaned.find("[") : cleaned.rfind("]") + 1]
                 parsed = json.loads(json_str)
                 if isinstance(parsed, list):
                     return {
@@ -1140,7 +1179,7 @@ Return only valid JSON. No markdown code blocks.
 
             # Case 2: wrapped object, e.g. {"recommendations": [...]}
             if "{" in cleaned and "}" in cleaned:
-                json_obj = cleaned[cleaned.find("{"):cleaned.rfind("}") + 1]
+                json_obj = cleaned[cleaned.find("{") : cleaned.rfind("}") + 1]
                 parsed_obj = json.loads(json_obj)
                 if isinstance(parsed_obj, dict):
                     recommendations = parsed_obj.get("recommendations", [])
@@ -1158,6 +1197,7 @@ Return only valid JSON. No markdown code blocks.
 # ============================================================================
 # Tool Registry
 # ============================================================================
+
 
 class ToolRegistry:
     """Central registry of all available tools."""

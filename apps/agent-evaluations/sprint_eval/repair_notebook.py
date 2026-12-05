@@ -1,10 +1,12 @@
 """Repair cells 15 and 24 of final_experiment.ipynb."""
-import json, pathlib
+
+import json
+import pathlib
 
 NB = pathlib.Path("notebooks/final_experiment.ipynb")
 nb = json.loads(NB.read_text())
 
-CELL15 = '''from sprint_agents.state import OrchestratorState, GitHubIssue
+CELL15 = """from sprint_agents.state import OrchestratorState, GitHubIssue
 from sprint_agents.orchestrator import MasterOrchestrator
 
 AG_SAMPLE_SIZE = int(os.environ.get("AG_SAMPLE_SIZE", "8"))  # each run ~15-30s
@@ -116,9 +118,9 @@ if len(ag_valid):
                                 target_names=["healthy", "at-risk"], zero_division=0))
     print(f"Median latency: {agentic['latency_s'].median():.1f}s   "
           f"LLM-source analysis: {(agentic['analysis_source'] == 'llm').sum()}/{len(agentic)}")
-'''
+"""
 
-CELL24 = '''benchmark = {
+CELL24 = """benchmark = {
     "experiment":   "Final ML project results (ChromaDB + LangGraph)",
     "n_real_train": int(len(train_bl)),
     "n_real_val":   int(len(real_val)),
@@ -151,10 +153,10 @@ if len(ag_valid):
     print(f"  Agentic median latency           = {agentic['latency_s'].median():.1f} s")
 else:
     print("  Agentic: no valid runs.")
-'''
+"""
 
 # Also fix cell 17 (has trailing typo: "{len(y_test)}" missing closing paren )
-CELL17 = '''def metrics(y_true, y_pred, y_proba=None) -> dict:
+CELL17 = """def metrics(y_true, y_pred, y_proba=None) -> dict:
     out = {
         "F1 (at-risk)": f1_score(y_true, y_pred, zero_division=0),
         "F1 (macro)":   f1_score(y_true, y_pred, average="macro", zero_division=0),
@@ -192,9 +194,9 @@ print("=" * 78)
 print(results_df.to_string())
 print("=" * 78)
 results_df.to_csv(OUT / "results_table.csv")
-'''
+"""
 
-CELL18 = '''fig, ax = plt.subplots(figsize=(11, 5))
+CELL18 = """fig, ax = plt.subplots(figsize=(11, 5))
 plot_df = results_df[["F1 (at-risk)", "F1 (macro)", "Accuracy"]].dropna(how="all")
 plot_df.plot.bar(ax=ax, width=0.75)
 ax.set_ylim(0, 1.05)
@@ -206,7 +208,7 @@ plt.xticks(rotation=20, ha="right")
 plt.tight_layout()
 plt.savefig(OUT / "results_barplot.png", dpi=120)
 plt.show()
-'''
+"""
 
 overrides = {15: CELL15, 17: CELL17, 18: CELL18, 24: CELL24}
 for idx, src in overrides.items():

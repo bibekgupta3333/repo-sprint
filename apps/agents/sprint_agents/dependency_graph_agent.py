@@ -4,11 +4,11 @@ Detects and models dependencies across multiple repositories.
 Part of LangChain DeepAgents harness implementation.
 """
 
-import re
 import json
 import logging
-from typing import Dict, List, Set, Tuple, Optional
+import re
 from collections import defaultdict, deque
+from typing import Dict, List, Optional, Set, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +29,10 @@ class DependencyGraphAgent:
         """Initialize with tool registry."""
         self.tool_registry = tool_registry
         self.dependencies = defaultdict(set)  # repo -> set of dependent repos
-        self.dependents = defaultdict(set)    # repo -> set of repos that depend on it
-        self.issue_refs = defaultdict(list)   # repo -> list of cross-repo issue refs
-        self.import_graph = {}                # detailed import graph
-        self.dependency_chains = {}           # cached chains for each repo
+        self.dependents = defaultdict(set)  # repo -> set of repos that depend on it
+        self.issue_refs = defaultdict(list)  # repo -> list of cross-repo issue refs
+        self.import_graph = {}  # detailed import graph
+        self.dependency_chains = {}  # cached chains for each repo
 
     def execute(self, state) -> object:
         """
@@ -106,8 +106,8 @@ class DependencyGraphAgent:
         """
         # Python import patterns
         python_patterns = [
-            r'^\s*import\s+(\w+)',
-            r'^\s*from\s+(\w+)',
+            r"^\s*import\s+(\w+)",
+            r"^\s*from\s+(\w+)",
         ]
 
         # JavaScript/Node patterns
@@ -126,7 +126,7 @@ class DependencyGraphAgent:
             has_code = False
 
             # Simulate code parsing (would be real AST parsing in production)
-            if hasattr(state, 'code') and isinstance(state.code, dict) and repo in state.code:
+            if hasattr(state, "code") and isinstance(state.code, dict) and repo in state.code:
                 code = state.code[repo]
                 has_code = True
 
@@ -151,7 +151,7 @@ class DependencyGraphAgent:
             # Link to other repos if imports match
             for other_repo in state.repositories:
                 if repo != other_repo:
-                    repo_name = other_repo.split('/')[-1]
+                    repo_name = other_repo.split("/")[-1]
                     if any(repo_name in imp for imp in imports):
                         self.dependencies[repo].add(other_repo)
                         self.dependents[other_repo].add(repo)
@@ -173,17 +173,17 @@ class DependencyGraphAgent:
         Handles full paths like repos/Org/Repo matching org/repo reference format.
         """
         # Pattern 1: Full org/repo reference (org/repo-name#123)
-        ref_pattern_full = r'([A-Za-z0-9\-]+)/([A-Za-z0-9\-_]+)#(\d+)'
+        ref_pattern_full = r"([A-Za-z0-9\-]+)/([A-Za-z0-9\-_]+)#(\d+)"
         # Pattern 2: Flexible repo reference (repo-name#123 or simple names)
-        ref_pattern_short = r'([A-Za-z0-9\-_]+)#(\d+)'
+        ref_pattern_short = r"([A-Za-z0-9\-_]+)#(\d+)"
 
         for repo in state.repositories:
             refs = []
 
             # Check issues
-            if hasattr(state, 'github_issues') and state.github_issues:
+            if hasattr(state, "github_issues") and state.github_issues:
                 for issue in state.github_issues:
-                    if hasattr(issue, 'body') and issue.body:
+                    if hasattr(issue, "body") and issue.body:
                         # Try full org/repo format first
                         matches = re.findall(ref_pattern_full, issue.body)
                         for org, repo_name, issue_num in matches:
@@ -204,15 +204,25 @@ class DependencyGraphAgent:
                                         break
 
                             if found_repo:
-                                refs.append({
-                                    "referenced_repo": found_repo,
-                                    "issue_number": issue_num,
-                                    "source_issue": issue.number if hasattr(issue, 'number') else None,
-                                    "is_blocker": any(
-                                        label in (issue.labels if hasattr(issue, 'labels') else [])
-                                        for label in ["blocker", "blocked", "depends-on", "dependency"]
-                                    )
-                                })
+                                refs.append(
+                                    {
+                                        "referenced_repo": found_repo,
+                                        "issue_number": issue_num,
+                                        "source_issue": issue.number
+                                        if hasattr(issue, "number")
+                                        else None,
+                                        "is_blocker": any(
+                                            label
+                                            in (issue.labels if hasattr(issue, "labels") else [])
+                                            for label in [
+                                                "blocker",
+                                                "blocked",
+                                                "depends-on",
+                                                "dependency",
+                                            ]
+                                        ),
+                                    }
+                                )
 
                         # Try short format as fallback
                         if not matches:
@@ -220,17 +230,34 @@ class DependencyGraphAgent:
                             for repo_hint, issue_num in short_matches:
                                 # Try to match against repositories by suffix
                                 for candidate_repo in state.repositories:
-                                    candidate_name = candidate_repo.split('/')[-1]
-                                    if candidate_name.lower() == repo_hint.lower() and candidate_repo != repo:
-                                        refs.append({
-                                            "referenced_repo": candidate_repo,
-                                            "issue_number": issue_num,
-                                            "source_issue": issue.number if hasattr(issue, 'number') else None,
-                                            "is_blocker": any(
-                                                label in (issue.labels if hasattr(issue, 'labels') else [])
-                                                for label in ["blocker", "blocked", "depends-on", "dependency"]
-                                            )
-                                        })
+                                    candidate_name = candidate_repo.split("/")[-1]
+                                    if (
+                                        candidate_name.lower() == repo_hint.lower()
+                                        and candidate_repo != repo
+                                    ):
+                                        refs.append(
+                                            {
+                                                "referenced_repo": candidate_repo,
+                                                "issue_number": issue_num,
+                                                "source_issue": issue.number
+                                                if hasattr(issue, "number")
+                                                else None,
+                                                "is_blocker": any(
+                                                    label
+                                                    in (
+                                                        issue.labels
+                                                        if hasattr(issue, "labels")
+                                                        else []
+                                                    )
+                                                    for label in [
+                                                        "blocker",
+                                                        "blocked",
+                                                        "depends-on",
+                                                        "dependency",
+                                                    ]
+                                                ),
+                                            }
+                                        )
                                         break
 
             self.issue_refs[repo] = refs
@@ -245,24 +272,23 @@ class DependencyGraphAgent:
         # Add import dependencies
         for repo, deps in self.dependencies.items():
             for dep in deps:
-                edges.append({
-                    "source": repo,
-                    "target": dep,
-                    "type": "import",
-                    "label": "imports from"
-                })
+                edges.append(
+                    {"source": repo, "target": dep, "type": "import", "label": "imports from"}
+                )
 
         # Add issue dependencies
         for repo, refs in self.issue_refs.items():
             for ref in refs:
-                edges.append({
-                    "source": repo,
-                    "target": ref["referenced_repo"],
-                    "type": "issue",
-                    "label": "depends on issue",
-                    "issue": ref["issue_number"],
-                    "is_blocker": ref["is_blocker"]
-                })
+                edges.append(
+                    {
+                        "source": repo,
+                        "target": ref["referenced_repo"],
+                        "type": "issue",
+                        "label": "depends on issue",
+                        "issue": ref["issue_number"],
+                        "is_blocker": ref["is_blocker"],
+                    }
+                )
 
         return edges
 
@@ -310,7 +336,9 @@ class DependencyGraphAgent:
 
             # If this repo is delayed, how many others are affected?
             # score = (direct_dependents + direct_dependencies) / total
-            impact_score = (num_dependents + len(self.dependencies.get(repo, set()))) / max(total_repos, 1)
+            impact_score = (num_dependents + len(self.dependencies.get(repo, set()))) / max(
+                total_repos, 1
+            )
 
             # Chain multiplier: repos in long chains are more critical
             chain_multiplier = min(chain_length / max(total_repos, 1), 1.0)

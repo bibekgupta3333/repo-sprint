@@ -20,11 +20,11 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
-
-from sprint_common.paths import PROJECT_ROOT, subprocess_env
 from typing import Any
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
+
+from sprint_common.paths import PROJECT_ROOT, subprocess_env
 
 
 def parse_args() -> argparse.Namespace:

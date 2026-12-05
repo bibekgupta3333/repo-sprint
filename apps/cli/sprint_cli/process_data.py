@@ -1,17 +1,18 @@
 """Process downloaded data and extract features for agents."""
-import sys
+
 import argparse
+import sys
 from pathlib import Path
 
 from sprint_common.ingest.core import Processor
 
-def process_all_repos(data_dir: str = 'data/raw',
-                      output_dir: str = 'data/processed') -> None:
+
+def process_all_repos(data_dir: str = "data/raw", output_dir: str = "data/processed") -> None:
     """Process all repositories and extract features."""
     Path(output_dir).mkdir(parents=True, exist_ok=True)
 
     data_path = Path(data_dir)
-    json_files = sorted(data_path.glob('*.json'))
+    json_files = sorted(data_path.glob("*.json"))
 
     if not json_files:
         print(f"No JSON files found in {data_dir}")
@@ -56,14 +57,14 @@ Example:
     """)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument('--help', action='store_true', help='Show help message')
-    parser.add_argument('--input', type=str, default='data/raw', help='Input directory')
-    parser.add_argument('--output', type=str, default='data/processed', help='Output directory')
+    parser.add_argument("--help", action="store_true", help="Show help message")
+    parser.add_argument("--input", type=str, default="data/raw", help="Input directory")
+    parser.add_argument("--output", type=str, default="data/processed", help="Output directory")
     args = parser.parse_args()
 
-    if args.help or '--help' in sys.argv or '-h' in sys.argv:
+    if args.help or "--help" in sys.argv or "-h" in sys.argv:
         show_usage()
     else:
         process_all_repos(args.input, args.output)

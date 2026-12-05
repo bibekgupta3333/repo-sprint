@@ -4,37 +4,39 @@ Coordinates workflow execution across all specialized agents.
 Implements LangChain DeepAgents harness patterns.
 """
 
+import json
+import logging
+import time
+from datetime import datetime
 from typing import Optional
-from langgraph.graph import StateGraph, END
+
+from langgraph.graph import END, StateGraph
+
+from sprint_agents.agents import (
+    DataCollectorAgent,
+    EmbeddingAgent,
+    ExplainerAgent,
+    FeatureEngineerAgent,
+    LLMReasonerAgent,
+    RecommenderAgent,
+    RiskAssessorAgent,
+)
+from sprint_agents.dependency_graph_agent import DependencyGraphAgent
+from sprint_agents.llm_config import SYSTEM_PROMPTS, OllamaClient, get_ollama_client
+from sprint_agents.lora_training_orchestrator_agent import LoRATrainingOrchestratorAgent
+from sprint_agents.metrics_logger import (
+    build_run_metrics,
+    deduplicate_state_collections,
+    persist_run_metrics,
+)
 from sprint_agents.state import OrchestratorState
-from sprint_agents.llm_config import OllamaClient, SYSTEM_PROMPTS, get_ollama_client
+from sprint_agents.synthetic_data_generator_agent import SyntheticDataGeneratorAgent
 from sprint_agents.tools import (
     ToolRegistry,
     guardrail_state_results,
     normalize_run_metrics,
     normalize_sprint_analysis,
 )
-from sprint_agents.agents import (
-    DataCollectorAgent,
-    FeatureEngineerAgent,
-    EmbeddingAgent,
-    LLMReasonerAgent,
-    RiskAssessorAgent,
-    RecommenderAgent,
-    ExplainerAgent,
-)
-from sprint_agents.dependency_graph_agent import DependencyGraphAgent
-from sprint_agents.synthetic_data_generator_agent import SyntheticDataGeneratorAgent
-from sprint_agents.lora_training_orchestrator_agent import LoRATrainingOrchestratorAgent
-from sprint_agents.metrics_logger import (
-    deduplicate_state_collections,
-    build_run_metrics,
-    persist_run_metrics,
-)
-import json
-import logging
-from datetime import datetime
-import time
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +44,7 @@ logger = logging.getLogger(__name__)
 # ============================================================================
 # Master Orchestrator Configuration
 # ============================================================================
+
 
 class OrchestratorConfig:
     """Configuration for the master orchestrator."""
@@ -79,6 +82,7 @@ class OrchestratorConfig:
 # Orchestrator Implementation
 # ============================================================================
 
+
 class MasterOrchestrator:
     """
     Main orchestration engine for multi-agent sprint intelligence workflow.
@@ -92,9 +96,7 @@ class MasterOrchestrator:
     ):
         """Initialize orchestrator with clients and tools."""
         self.ollama_client = ollama_client or get_ollama_client()
-        self.tool_registry = (
-            tool_registry or ToolRegistry(self.ollama_client)
-        )
+        self.tool_registry = tool_registry or ToolRegistry(self.ollama_client)
         self.config = OrchestratorConfig()
 
         # Initialize agent implementations
@@ -223,8 +225,12 @@ class MasterOrchestrator:
 
         try:
             analysis = normalize_sprint_analysis(state.sprint_analysis)
-            temporal = state.features.get("temporal", {}) if isinstance(state.features, dict) else {}
-            activity = state.features.get("activity", {}) if isinstance(state.features, dict) else {}
+            temporal = (
+                state.features.get("temporal", {}) if isinstance(state.features, dict) else {}
+            )
+            activity = (
+                state.features.get("activity", {}) if isinstance(state.features, dict) else {}
+            )
             code = state.features.get("code", {}) if isinstance(state.features, dict) else {}
             team = state.features.get("team", {}) if isinstance(state.features, dict) else {}
             dep = state.dependency_graph if isinstance(state.dependency_graph, dict) else {}
@@ -238,10 +244,18 @@ class MasterOrchestrator:
 
             code_concentration = float(code.get("code_concentration", 0.0))
             quality_score = max(0.0, min(1.0, 1.0 - code_concentration))
-            collaboration_score = max(0.0, min(1.0, float(team.get("author_participation", 0.0) * 3.0)))
+            collaboration_score = max(
+                0.0, min(1.0, float(team.get("author_participation", 0.0) * 3.0))
+            )
 
-            risk_propagation = dep.get("risk_propagation", {}) if isinstance(dep.get("risk_propagation", {}), dict) else {}
-            dependency_risk = max(risk_propagation.values(), default=0.0) if risk_propagation else 0.0
+            risk_propagation = (
+                dep.get("risk_propagation", {})
+                if isinstance(dep.get("risk_propagation", {}), dict)
+                else {}
+            )
+            dependency_risk = (
+                max(risk_propagation.values(), default=0.0) if risk_propagation else 0.0
+            )
 
             delivery_score = max(0.0, min(1.0, (resolution_rate + merge_rate) / 2.0))
             momentum_score = max(0.0, min(1.0, commit_frequency / 3.0))
@@ -268,7 +282,9 @@ class MasterOrchestrator:
             if code_concentration > 0.7:
                 key_signals.append("Code changes are highly concentrated in few PRs")
             if not key_signals:
-                key_signals.append("No acute execution bottlenecks detected in current sprint signals")
+                key_signals.append(
+                    "No acute execution bottlenecks detected in current sprint signals"
+                )
 
             analysis["health_score"] = round(health_score, 2)
             analysis["delivery_score"] = round(delivery_score * 100.0, 2)
@@ -288,7 +304,9 @@ class MasterOrchestrator:
             state.sprint_analysis = analysis
 
             logger.info(f"  ✓ Sprint health score: {health_score:.1f}")
-            state.execution_logs.append("[sprint_analyzer] Multi-modal sprint intelligence computed")
+            state.execution_logs.append(
+                "[sprint_analyzer] Multi-modal sprint intelligence computed"
+            )
 
         except Exception as e:
             state.errors.append(f"Sprint analysis failed: {str(e)}")
@@ -377,6 +395,7 @@ class MasterOrchestrator:
 # ============================================================================
 # Factory Functions
 # ============================================================================
+
 
 def create_orchestrator(
     ollama_client: Optional[OllamaClient] = None,

@@ -3,17 +3,22 @@ LLM configuration and client initialization for Ollama integration.
 Supports quantized Llama-3 models for laptop-scale deployment.
 """
 
-import os
 import json
-import httpx
+import os
 from typing import Optional
+
+import httpx
 from pydantic import BaseModel, Field
 
 
 class OllamaConfig(BaseModel):
     """Configuration for Ollama local LLM."""
+
     base_url: str = Field(default="http://localhost:11434", description="Ollama API base URL")
-    model_name: str = Field(default="qwen3:0.6b", description="Model identifier in Ollama (must match an installed Ollama model)")
+    model_name: str = Field(
+        default="qwen3:0.6b",
+        description="Model identifier in Ollama (must match an installed Ollama model)",
+    )
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     top_p: float = Field(default=0.9, ge=0.0, le=1.0)
     top_k: int = Field(default=40, ge=1)
@@ -39,6 +44,7 @@ class OllamaClient:
     def _verify_connection(self) -> bool:
         """Verify Ollama server is running and the configured model is available."""
         import logging
+
         _logger = logging.getLogger(__name__)
         try:
             response = self.client.get(f"{self.base_url}/api/tags")
@@ -97,14 +103,11 @@ class OllamaClient:
                 "top_k": self.config.top_k,
                 "num_ctx": self.config.num_ctx,
                 "num_gpu": self.config.num_gpu,
-            }
+            },
         }
 
         try:
-            response = self.client.post(
-                f"{self.base_url}/api/chat",
-                json=payload
-            )
+            response = self.client.post(f"{self.base_url}/api/chat", json=payload)
             response.raise_for_status()
             result = response.json()
             return result.get("message", {}).get("content", "")
@@ -129,10 +132,7 @@ class OllamaClient:
         }
 
         try:
-            response = self.client.post(
-                f"{self.base_url}/api/embed",
-                json=payload
-            )
+            response = self.client.post(f"{self.base_url}/api/embed", json=payload)
             response.raise_for_status()
             result = response.json()
             return result.get("embedding", [])
@@ -147,6 +147,7 @@ class OllamaClient:
 # ============================================================================
 # LLM Configuration Factory
 # ============================================================================
+
 
 def get_ollama_config() -> OllamaConfig:
     """
@@ -177,28 +178,23 @@ SYSTEM_PROMPTS = {
 Your role is to gather and organize GitHub data (issues, PRs, commits) for sprint analysis.
 Be methodical, handle errors gracefully, and cache responses to minimize API calls.
 Format all responses as structured JSON when possible.""",
-
     "feature_engineer": """You are a Feature Engineering Agent specializing in sprint metrics.
 Extract patterns from raw GitHub data: velocity gaps, blocker detection, team sentiment, code churn.
 Normalize and validate all metrics. Flag anomalies for manual review.
 Return numeric features as JSON objects with clear field names.""",
-
     "llm_reasoner": """You are an LLM Reasoning Agent for sprint completion prediction.
 Analyze sprint metrics, similar historical sprints (RAG context), and risk indicators.
 Provide structured JSON output with completion probability, health status, and analysis.
 Base all predictions on concrete evidence from the data.""",
-
     "risk_assessor": """You are a Risk Assessment Agent for sprint blockers and delays.
 Identify specific risks (stalled issues, velocity gaps, team burnout, build failures).
 Score each risk by severity and likelihood. Cite specific issue numbers and metrics.
 Return a prioritized list of risks in JSON format.""",
-
     "recommender": """You are a Recommendation Agent for sprint interventions.
 Generate detailed, actionable recommendations based on identified risks and historical precedent.
 Reference similar past sprints and cite concrete evidence URLs or sprint IDs.
 Each recommendation must include why-now rationale, execution steps, and expected KPI impact.
 Prioritize by expected impact and feasibility.""",
-
     "explainer": """You are an Explainer Agent for sprint intelligence insights.
 Translate technical metrics and predictions into clear narratives for project managers.
 Always cite evidence: specific issue numbers, PRs, commits, metrics, and historical comparisons.

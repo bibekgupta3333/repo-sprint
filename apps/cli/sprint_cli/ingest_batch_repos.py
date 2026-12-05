@@ -3,9 +3,10 @@
 Simple batch ingestion script for multiple repos.
 Clones/updates repos and then indexes them in ChromaDB.
 """
-import subprocess
+
 import csv
 import os
+import subprocess
 from pathlib import Path
 
 # Configuration
@@ -14,11 +15,12 @@ REPOS_DIR = "repos"
 MAX_REPOS = 100
 DIFFS = True
 
+
 def run_command(cmd, description):
     """Run a shell command and report status."""
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  {description}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     try:
         result = subprocess.run(cmd, shell=True, check=True)
         print(f"✓ Success: {description}")
@@ -27,6 +29,7 @@ def run_command(cmd, description):
         print(f"✗ Failed: {description}")
         print(f"  Error: {e}")
         return False
+
 
 def clone_or_update_repo(owner, repo, git_url):
     """Clone repo if it doesn't exist, or update it if it does."""
@@ -45,6 +48,7 @@ def clone_or_update_repo(owner, repo, git_url):
             return False
 
     return True
+
 
 def ingest_repo(owner, repo):
     """Ingest a single repo and its ChromaDB data."""
@@ -73,18 +77,19 @@ def ingest_repo(owner, repo):
 
     return True
 
+
 def main():
     """Main batch ingestion process."""
     # Read repos from CSV
     repos = []
-    with open(REPOS_CSV, 'r') as f:
+    with open(REPOS_CSV, "r") as f:
         reader = csv.DictReader(f)
         for i, row in enumerate(reader):
             if i >= MAX_REPOS:
                 break
-            full_name = row['full_name']
-            owner, repo = full_name.split('/')
-            git_url = row['html_url'] + '.git'
+            full_name = row["full_name"]
+            owner, repo = full_name.split("/")
+            git_url = row["html_url"] + ".git"
             repos.append((owner, repo, git_url))
 
     print(f"Found {len(repos)} repos to ingest")
@@ -110,12 +115,13 @@ def main():
             skipped += 1
 
     # Summary
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  BATCH INGESTION COMPLETE")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print(f"✓ Successful: {successful}")
     print(f"⊘ Skipped: {skipped}")
     print(f"\nTotal repos processed: {successful + skipped}/{len(repos)}")
+
 
 if __name__ == "__main__":
     main()

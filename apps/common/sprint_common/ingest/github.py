@@ -1,12 +1,12 @@
 """Simple GitHub scraper for single repository."""
+
 import os
 import re
-from datetime import datetime
-from typing import TypedDict, Optional
 from collections import defaultdict
+from datetime import datetime
+from typing import Optional, TypedDict
 
 import requests
-
 
 _ISSUE_LINK_PATTERN = re.compile(
     r"(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\s+#(\d+)",
@@ -30,6 +30,7 @@ def _link_issues_to_pull_requests(issues: list, prs: list) -> None:
 
 class IssueData(TypedDict):
     """GitHub issue data."""
+
     number: int
     title: str
     body: str
@@ -41,6 +42,7 @@ class IssueData(TypedDict):
 
 class PRData(TypedDict):
     """GitHub pull request data."""
+
     number: int
     title: str
     body: str
@@ -54,6 +56,7 @@ class PRData(TypedDict):
 
 class CommitData(TypedDict):
     """GitHub commit data."""
+
     sha: str
     message: str
     author: str
@@ -62,6 +65,7 @@ class CommitData(TypedDict):
 
 class FileDiffData(TypedDict):
     """Per-file diff data."""
+
     filename: str
     status: str
     additions: int
@@ -72,6 +76,7 @@ class FileDiffData(TypedDict):
 
 class CommitDiffData(TypedDict):
     """Detailed commit diff data."""
+
     sha: str
     message: str
     author: str
@@ -85,6 +90,7 @@ class CommitDiffData(TypedDict):
 
 class RepoData(TypedDict):
     """GitHub repository data."""
+
     owner: str
     name: str
     url: str
@@ -180,21 +186,41 @@ class GitHubScraper:
     def _extract_language_from_filename(self, filename: str) -> str:
         """Extract language from filename extension."""
         ext_to_lang = {
-            '.py': 'Python', '.js': 'JavaScript', '.ts': 'TypeScript',
-            '.jsx': 'JSX', '.tsx': 'TSX', '.go': 'Go', '.java': 'Java',
-            '.cpp': 'C++', '.c': 'C', '.h': 'C Header', '.rs': 'Rust',
-            '.rb': 'Ruby', '.php': 'PHP', '.cs': 'C#', '.swift': 'Swift',
-            '.kt': 'Kotlin', '.scala': 'Scala', '.r': 'R', '.sql': 'SQL',
-            '.sh': 'Shell', '.json': 'JSON', '.yaml': 'YAML', '.yml': 'YAML',
-            '.xml': 'XML', '.html': 'HTML', '.css': 'CSS', '.scss': 'SCSS',
-            '.md': 'Markdown', '.txt': 'Text', '.vim': 'Vim'
+            ".py": "Python",
+            ".js": "JavaScript",
+            ".ts": "TypeScript",
+            ".jsx": "JSX",
+            ".tsx": "TSX",
+            ".go": "Go",
+            ".java": "Java",
+            ".cpp": "C++",
+            ".c": "C",
+            ".h": "C Header",
+            ".rs": "Rust",
+            ".rb": "Ruby",
+            ".php": "PHP",
+            ".cs": "C#",
+            ".swift": "Swift",
+            ".kt": "Kotlin",
+            ".scala": "Scala",
+            ".r": "R",
+            ".sql": "SQL",
+            ".sh": "Shell",
+            ".json": "JSON",
+            ".yaml": "YAML",
+            ".yml": "YAML",
+            ".xml": "XML",
+            ".html": "HTML",
+            ".css": "CSS",
+            ".scss": "SCSS",
+            ".md": "Markdown",
+            ".txt": "Text",
+            ".vim": "Vim",
         }
-        file_ext = '.' + filename.split('.')[-1].lower() if '.' in filename else ''
-        return ext_to_lang.get(file_ext, 'Other')
+        file_ext = "." + filename.split(".")[-1].lower() if "." in filename else ""
+        return ext_to_lang.get(file_ext, "Other")
 
-    def get_commit_diff(
-        self, owner: str, repo: str, commit_sha: str
-    ) -> Optional[CommitDiffData]:
+    def get_commit_diff(self, owner: str, repo: str, commit_sha: str) -> Optional[CommitDiffData]:
         """Fetch detailed diff for a single commit."""
         if not (commit_sha or "").strip():
             return None
@@ -218,14 +244,16 @@ class GitHubScraper:
                 total_additions += additions
                 total_deletions += deletions
 
-                file_diffs.append({
-                    "filename": file_info["filename"],
-                    "status": file_info.get("status", "modified"),
-                    "additions": additions,
-                    "deletions": deletions,
-                    "changes": file_info.get("changes", additions + deletions),
-                    "patch": file_info.get("patch", "")
-                })
+                file_diffs.append(
+                    {
+                        "filename": file_info["filename"],
+                        "status": file_info.get("status", "modified"),
+                        "additions": additions,
+                        "deletions": deletions,
+                        "changes": file_info.get("changes", additions + deletions),
+                        "patch": file_info.get("patch", ""),
+                    }
+                )
 
             return {
                 "sha": commit["sha"][:7],
@@ -236,7 +264,7 @@ class GitHubScraper:
                 "total_deletions": total_deletions,
                 "files_changed": len(file_diffs),
                 "file_diffs": file_diffs,
-                "language_breakdown": dict(language_breakdown)
+                "language_breakdown": dict(language_breakdown),
             }
         except Exception as e:
             print(f"  Warning: Could not fetch diff for {commit_sha}: {e}")
@@ -265,8 +293,7 @@ class GitHubScraper:
         print("  Fetching issues...")
         try:
             raw_issues = self._get(
-                f"/repos/{owner}/{repo}/issues",
-                {"state": "all", "pullRequest": False}
+                f"/repos/{owner}/{repo}/issues", {"state": "all", "pullRequest": False}
             )
             issues = [self._parse_issue(i) for i in raw_issues if "pull_request" not in i]
         except Exception as e:
@@ -275,10 +302,7 @@ class GitHubScraper:
 
         print("  Fetching PRs...")
         try:
-            raw_prs = self._get(
-                f"/repos/{owner}/{repo}/pulls",
-                {"state": "all"}
-            )
+            raw_prs = self._get(f"/repos/{owner}/{repo}/pulls", {"state": "all"})
             prs = [self._parse_pr(p) for p in raw_prs]
         except Exception as e:
             print(f"  Warning: Could not fetch PRs: {e}")
@@ -301,19 +325,13 @@ class GitHubScraper:
                     pr.setdefault("commits", [])
                     pr.setdefault("file_diffs", [])
             else:
-                print(
-                    f"  Fetching PR commits and file lists (up to {pr_diff_limit} PRs)..."
-                )
+                print(f"  Fetching PR commits and file lists (up to {pr_diff_limit} PRs)...")
                 head_prs = prs[:pr_diff_limit]
                 tail_prs = prs[pr_diff_limit:]
                 for pr in head_prs:
-                    raw_pc = self._get(
-                        f"/repos/{owner}/{repo}/pulls/{pr['number']}/commits", {}
-                    )
+                    raw_pc = self._get(f"/repos/{owner}/{repo}/pulls/{pr['number']}/commits", {})
                     pr["commits"] = [self._parse_commit(c) for c in raw_pc]
-                    raw_files = self._get(
-                        f"/repos/{owner}/{repo}/pulls/{pr['number']}/files", {}
-                    )
+                    raw_files = self._get(f"/repos/{owner}/{repo}/pulls/{pr['number']}/files", {})
                     pr["file_diffs"] = [
                         {
                             "filename": item.get("filename", ""),
@@ -350,9 +368,7 @@ class GitHubScraper:
                 for c in pr.get("commits") or []:
                     remember_sha(c)
 
-            print(
-                f"  Fetching commit diffs for {len(ordered_shas)} unique commit(s)..."
-            )
+            print(f"  Fetching commit diffs for {len(ordered_shas)} unique commit(s)...")
             diff_by_short: dict[str, dict] = {}
             for i, sha in enumerate(ordered_shas, 1):
                 diff = self.get_commit_diff(owner, repo, sha)

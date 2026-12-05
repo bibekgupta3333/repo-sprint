@@ -1,14 +1,16 @@
 """Analyze downloaded GitHub repository data."""
-import sys
+
 import argparse
+import sys
 from pathlib import Path
 
 from sprint_common.ingest.core import Analyzer
 
-def analyze_all_repos(data_dir: str = 'data/raw') -> None:
+
+def analyze_all_repos(data_dir: str = "data/raw") -> None:
     """Analyze all repositories in data directory."""
     data_path = Path(data_dir)
-    json_files = sorted(data_path.glob('*.json'))
+    json_files = sorted(data_path.glob("*.json"))
 
     if not json_files:
         print(f"No JSON files found in {data_dir}")
@@ -20,6 +22,7 @@ def analyze_all_repos(data_dir: str = 'data/raw') -> None:
             analyzer.analyze()
         except Exception as e:
             print(f"Error analyzing {json_file}: {e}")
+
 
 def show_usage():
     """Show usage information."""
@@ -42,13 +45,13 @@ Example:
     """)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument('--help', action='store_true', help='Show help message')
-    parser.add_argument('--dir', type=str, default='data/raw', help='Data directory')
+    parser.add_argument("--help", action="store_true", help="Show help message")
+    parser.add_argument("--dir", type=str, default="data/raw", help="Data directory")
     args = parser.parse_args()
 
-    if args.help or '--help' in sys.argv or '-h' in sys.argv:
+    if args.help or "--help" in sys.argv or "-h" in sys.argv:
         show_usage()
     else:
         analyze_all_repos(args.dir)

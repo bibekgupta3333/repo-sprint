@@ -15,12 +15,11 @@ Targets Objective 3: Synthetic Data Generation for Cold-Start Organizations
 import json
 import logging
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from dataclasses import dataclass
 
 # Allow imports from project root
-
 from sprint_agents.state import OrchestratorState
 from sprint_agents.tools import ToolRegistry
 
@@ -28,6 +27,7 @@ from sprint_agents.tools import ToolRegistry
 @dataclass
 class ValidationResult:
     """Statistical validation result for a single metric."""
+
     metric_name: str
     real_mean: float
     synthetic_mean: float
@@ -80,8 +80,7 @@ class SyntheticDataGeneratorAgent:
             # Step 2: Generate synthetic sprints
             synthetic_count = self._estimate_generation_count(state)
             synthetic_sprints = self._generate_synthetic_sprints(
-                count=synthetic_count,
-                real_metrics=real_metrics
+                count=synthetic_count, real_metrics=real_metrics
             )
 
             if not synthetic_sprints:
@@ -89,8 +88,7 @@ class SyntheticDataGeneratorAgent:
 
             # Step 3: Validate against real data
             validation_results = self._validate_synthetic_data(
-                synthetic_sprints=synthetic_sprints,
-                real_metrics=real_metrics
+                synthetic_sprints=synthetic_sprints, real_metrics=real_metrics
             )
 
             # Step 4: Score realism (% metrics validating)
@@ -120,9 +118,7 @@ class SyntheticDataGeneratorAgent:
             # Log results
             similar_count = sum(1 for r in validation_results if r.is_similar)
             total_count = len(validation_results)
-            self.logger.info(
-                f"  ✓ Generated {len(synthetic_sprints)} synthetic sprints"
-            )
+            self.logger.info(f"  ✓ Generated {len(synthetic_sprints)} synthetic sprints")
             self.logger.info(
                 f"  ✓ Validated {similar_count}/{total_count} metrics "
                 f"(realism: {realism_score:.1%})"
@@ -207,11 +203,7 @@ class SyntheticDataGeneratorAgent:
         estimated = max(1000, min(5000, real_count * 10))
         return estimated
 
-    def _generate_synthetic_sprints(
-        self,
-        count: int,
-        real_metrics: dict[str, list]
-    ) -> list[dict]:
+    def _generate_synthetic_sprints(self, count: int, real_metrics: dict[str, list]) -> list[dict]:
         """Generate synthetic sprint scenarios using persona-based approach.
 
         Uses existing SyntheticSprintGenerator from src/data/.
@@ -230,10 +222,7 @@ class SyntheticDataGeneratorAgent:
 
             # Generate using LLM personas
             gen = SyntheticSprintGenerator(personas=personas, seed=42)
-            synthetic_sprints = gen.generate(
-                count=count,
-                repo_name="synthetic/startup"
-            )
+            synthetic_sprints = gen.generate(count=count, repo_name="synthetic/startup")
 
             return synthetic_sprints
 
@@ -249,9 +238,7 @@ class SyntheticDataGeneratorAgent:
     # ================================================================ #
 
     def _validate_synthetic_data(
-        self,
-        synthetic_sprints: list[dict],
-        real_metrics: dict[str, list]
+        self, synthetic_sprints: list[dict], real_metrics: dict[str, list]
     ) -> list[ValidationResult]:
         """Validate synthetic data against real data via KS tests.
 
@@ -331,6 +318,7 @@ class SyntheticDataGeneratorAgent:
         """
         try:
             from scipy.stats import ks_2samp
+
             ks_stat, p_value = ks_2samp(real_vals, synth_vals)
             return ks_stat, p_value
         except ImportError:

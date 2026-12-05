@@ -1,22 +1,23 @@
 """Ingest repository data with complete code-change intelligence."""
-import sys
-import json
+
 import argparse
-from pathlib import Path
+import json
+import sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 
 import requests
 
-from sprint_common.ingest.core import Scraper, Analyzer, Processor
-from sprint_common.data.preprocessor import SprintPreprocessor
 from sprint_common.data.formatter import ChromaFormatter
+from sprint_common.data.preprocessor import SprintPreprocessor
+from sprint_common.ingest.core import Analyzer, Processor, Scraper
 
 
 def _parse_iso8601(value: str) -> datetime:
     """Parse ISO 8601 string and return timezone-aware datetime."""
-    dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
     return dt
@@ -24,7 +25,7 @@ def _parse_iso8601(value: str) -> datetime:
 
 def _to_github_iso(dt: datetime) -> str:
     """Format datetime in GitHub API expected UTC timestamp format."""
-    return dt.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def resolve_commit_time_window(
@@ -38,13 +39,13 @@ def resolve_commit_time_window(
 
     if days is not None:
         if days <= 0:
-            raise ValueError('--days must be a positive integer')
+            raise ValueError("--days must be a positive integer")
         if since_dt or until_dt:
-            raise ValueError('--days cannot be used together with --since or --until')
+            raise ValueError("--days cannot be used together with --since or --until")
         since_dt = datetime.now(timezone.utc) - timedelta(days=days)
 
     if since_dt and until_dt and since_dt > until_dt:
-        raise ValueError('--since must be earlier than or equal to --until')
+        raise ValueError("--since must be earlier than or equal to --until")
 
     return (
         _to_github_iso(since_dt) if since_dt else None,
@@ -61,7 +62,7 @@ def _commit_in_time_window(
     if not since_dt and not until_dt:
         return True
 
-    created = commit.get('created_at')
+    created = commit.get("created_at")
     if not created:
         return True
 
@@ -80,22 +81,44 @@ def _commit_in_time_window(
 def extract_language_from_filename(filename: str) -> str:
     """Extract language from filename extension."""
     ext_to_lang = {
-        '.py': 'Python', '.js': 'JavaScript', '.ts': 'TypeScript',
-        '.jsx': 'JSX', '.tsx': 'TSX', '.go': 'Go', '.java': 'Java',
-        '.cpp': 'C++', '.c': 'C', '.h': 'C Header', '.rs': 'Rust',
-        '.rb': 'Ruby', '.php': 'PHP', '.cs': 'C#', '.swift': 'Swift',
-        '.kt': 'Kotlin', '.scala': 'Scala', '.r': 'R', '.sql': 'SQL',
-        '.sh': 'Shell', '.json': 'JSON', '.yaml': 'YAML', '.yml': 'YAML',
-        '.xml': 'XML', '.html': 'HTML', '.css': 'CSS', '.scss': 'SCSS',
-        '.md': 'Markdown', '.txt': 'Text', '.vim': 'Vim'
+        ".py": "Python",
+        ".js": "JavaScript",
+        ".ts": "TypeScript",
+        ".jsx": "JSX",
+        ".tsx": "TSX",
+        ".go": "Go",
+        ".java": "Java",
+        ".cpp": "C++",
+        ".c": "C",
+        ".h": "C Header",
+        ".rs": "Rust",
+        ".rb": "Ruby",
+        ".php": "PHP",
+        ".cs": "C#",
+        ".swift": "Swift",
+        ".kt": "Kotlin",
+        ".scala": "Scala",
+        ".r": "R",
+        ".sql": "SQL",
+        ".sh": "Shell",
+        ".json": "JSON",
+        ".yaml": "YAML",
+        ".yml": "YAML",
+        ".xml": "XML",
+        ".html": "HTML",
+        ".css": "CSS",
+        ".scss": "SCSS",
+        ".md": "Markdown",
+        ".txt": "Text",
+        ".vim": "Vim",
     }
-    file_ext = '.' + filename.split('.')[-1].lower() if '.' in filename else ''
-    return ext_to_lang.get(file_ext, 'Other')
+    file_ext = "." + filename.split(".")[-1].lower() if "." in filename else ""
+    return ext_to_lang.get(file_ext, "Other")
 
 
 def _commit_sha_for_api(commit: dict) -> str:
     """Resolve full SHA for GET /commits/{sha} (short SHA from UI is valid)."""
-    return (commit.get('sha_full') or commit.get('sha') or '').strip()
+    return (commit.get("sha_full") or commit.get("sha") or "").strip()
 
 
 def get_commit_diff(
@@ -128,14 +151,16 @@ def get_commit_diff(
             total_additions += additions
             total_deletions += deletions
 
-            file_diffs.append({
-                "filename": file_info["filename"],
-                "status": file_info.get("status", "modified"),
-                "additions": additions,
-                "deletions": deletions,
-                "changes": file_info.get("changes", additions + deletions),
-                "patch": file_info.get("patch", "")
-            })
+            file_diffs.append(
+                {
+                    "filename": file_info["filename"],
+                    "status": file_info.get("status", "modified"),
+                    "additions": additions,
+                    "deletions": deletions,
+                    "changes": file_info.get("changes", additions + deletions),
+                    "patch": file_info.get("patch", ""),
+                }
+            )
 
         return {
             "sha": commit["sha"][:7],
@@ -146,7 +171,7 @@ def get_commit_diff(
             "total_deletions": total_deletions,
             "files_changed": len(file_diffs),
             "file_diffs": file_diffs,
-            "language_breakdown": dict(language_breakdown)
+            "language_breakdown": dict(language_breakdown),
         }
     except Exception as e:
         print(f"  Warning: Could not fetch diff for {commit_sha}: {e}")
@@ -170,28 +195,26 @@ def _enrich_commit_diffs(
     set GITHUB_TOKEN when you need full coverage.
     """
     session = scraper.session
-    prs = repo_data.get('prs') or []
+    prs = repo_data.get("prs") or []
     since_dt = _parse_iso8601(commit_since) if commit_since else None
     until_dt = _parse_iso8601(commit_until) if commit_until else None
 
     if pr_diff_limit <= 0:
         for pr in prs:
-            pr.setdefault('commits', [])
-            pr.setdefault('file_diffs', [])
+            pr.setdefault("commits", [])
+            pr.setdefault("file_diffs", [])
     else:
         if verbose:
-            print(
-                f"  Fetching commits and file lists for up to {pr_diff_limit} PR(s)..."
-            )
+            print(f"  Fetching commits and file lists for up to {pr_diff_limit} PR(s)...")
         head = prs[:pr_diff_limit]
         tail = prs[pr_diff_limit:]
         for pr in head:
-            num = pr['number']
-            pr['commits'] = scraper.get_pull_commits(owner, repo, num)
-            pr['file_diffs'] = scraper.get_pull_files(owner, repo, num)
+            num = pr["number"]
+            pr["commits"] = scraper.get_pull_commits(owner, repo, num)
+            pr["file_diffs"] = scraper.get_pull_files(owner, repo, num)
         for pr in tail:
-            pr.setdefault('commits', [])
-            pr.setdefault('file_diffs', [])
+            pr.setdefault("commits", [])
+            pr.setdefault("file_diffs", [])
 
     ordered_shas: list[str] = []
     seen: set[str] = set()
@@ -207,10 +230,10 @@ def _enrich_commit_diffs(
             seen.add(key)
             ordered_shas.append(sha)
 
-    for c in repo_data.get('commits') or []:
+    for c in repo_data.get("commits") or []:
         remember(c)
     for pr in prs:
-        for c in pr.get('commits') or []:
+        for c in pr.get("commits") or []:
             remember(c)
 
     if verbose:
@@ -222,23 +245,23 @@ def _enrich_commit_diffs(
     for i, sha in enumerate(ordered_shas, 1):
         diff = get_commit_diff(owner, repo, sha, session)
         if diff:
-            short = diff['sha'][:7]
+            short = diff["sha"][:7]
             if short not in diff_by_short:
                 diff_by_short[short] = diff
                 commit_diffs_ordered.append(diff)
         if verbose and (i % 10 == 0 or i == len(ordered_shas)):
             print(f"    Diffs fetched: {i}/{len(ordered_shas)}")
 
-    repo_data['commit_diffs'] = commit_diffs_ordered
+    repo_data["commit_diffs"] = commit_diffs_ordered
 
-    for c in repo_data.get('commits') or []:
-        key = (c.get('sha') or '')[:7]
-        c['diff'] = diff_by_short.get(key)
+    for c in repo_data.get("commits") or []:
+        key = (c.get("sha") or "")[:7]
+        c["diff"] = diff_by_short.get(key)
 
     for pr in prs:
-        for c in pr.get('commits') or []:
-            key = (c.get('sha') or '')[:7]
-            c['diff'] = diff_by_short.get(key)
+        for c in pr.get("commits") or []:
+            key = (c.get("sha") or "")[:7]
+            c["diff"] = diff_by_short.get(key)
 
 
 def ingest_repo(
@@ -279,9 +302,9 @@ def ingest_repo(
 
     # Step 1: Download
     if verbose:
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"STEP 1: Downloading {owner}/{repo}" + (" with code diffs" if fetch_diffs else ""))
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
     scraper = Scraper()
     repo_data = scraper.ingest(
@@ -308,41 +331,41 @@ def ingest_repo(
             commit_until=commit_until,
         )
     else:
-        for c in repo_data.get('commits') or []:
-            c['diff'] = None
-        for pr in repo_data.get('prs') or []:
-            pr.setdefault('commits', [])
-            pr.setdefault('file_diffs', [])
+        for c in repo_data.get("commits") or []:
+            c["diff"] = None
+        for pr in repo_data.get("prs") or []:
+            pr.setdefault("commits", [])
+            pr.setdefault("file_diffs", [])
 
     # Save raw file AFTER diffs are fetched
     raw_file = scraper.save(repo_data)
-    result['raw_file'] = raw_file
+    result["raw_file"] = raw_file
 
     # Step 2: Analyze
     if verbose:
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
         print(f"STEP 2: Analyzing {owner}/{repo}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
     analyzer = Analyzer(raw_file)
     analyzer.analyze()
 
     # Step 3: Process
     if verbose:
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
         print(f"STEP 3: Processing {owner}/{repo}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
     processor = Processor(raw_file)
     processed_data = processor.process()
     processed_file = Processor.save(processed_data)
-    result['processed_file'] = processed_file
+    result["processed_file"] = processed_file
 
     # Step 4: Create sprint-based output with code-change intelligence
     if verbose:
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
         print(f"STEP 4: Creating sprint-based output with code metrics")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
     try:
         preprocessor = SprintPreprocessor(repo_data)
@@ -352,7 +375,7 @@ def ingest_repo(
         sprint_output_file = Path(output_dir) / f"{owner}_{repo}_sprints.json"
         with open(sprint_output_file, "w", encoding="utf-8") as f:
             json.dump(sprints, f, indent=2)
-        result['sprints_file'] = str(sprint_output_file)
+        result["sprints_file"] = str(sprint_output_file)
         print(f"  Saved {len(sprints)} sprints to {sprint_output_file}")
 
         # Create both sprint-aligned and flat Chroma documents
@@ -366,21 +389,21 @@ def ingest_repo(
         documents_file = Path(output_dir) / f"{owner}_{repo}_documents.json"
         with open(documents_file, "w", encoding="utf-8") as f:
             json.dump(sprint_aligned_docs, f, indent=2)
-        result['documents_file'] = str(documents_file)
+        result["documents_file"] = str(documents_file)
 
         chroma_documents_file = Path(output_dir) / f"{owner}_{repo}_chroma_documents.json"
         with open(chroma_documents_file, "w", encoding="utf-8") as f:
             json.dump(all_docs, f, indent=2)
-        result['chroma_documents_file'] = str(chroma_documents_file)
+        result["chroma_documents_file"] = str(chroma_documents_file)
 
         print(f"  Saved {len(sprint_aligned_docs)} sprint-aligned documents to {documents_file}")
         print(f"  Saved {len(all_docs)} flat Chroma documents to {chroma_documents_file}")
 
         # Print code-change summary
-        if fetch_diffs and repo_data.get('commit_diffs'):
-            print(f"\n{'='*60}")
+        if fetch_diffs and repo_data.get("commit_diffs"):
+            print(f"\n{'=' * 60}")
             print("Code-Change Summary")
-            print(f"{'='*60}")
+            print(f"{'=' * 60}")
             total_additions = sum(d.get("total_additions", 0) for d in repo_data["commit_diffs"])
             total_deletions = sum(d.get("total_deletions", 0) for d in repo_data["commit_diffs"])
             total_files = sum(d.get("files_changed", 0) for d in repo_data["commit_diffs"])
@@ -403,11 +426,11 @@ def ingest_repo(
     print(f"\n✓ Ingestion complete for {owner}/{repo}")
     print(f"  Raw: {raw_file}")
     print(f"  Processed: {processed_file}")
-    if 'sprints_file' in result:
+    if "sprints_file" in result:
         print(f"  Sprints: {result['sprints_file']}")
-    if 'documents_file' in result:
+    if "documents_file" in result:
         print(f"  Documents: {result['documents_file']}\n")
-    if 'chroma_documents_file' in result:
+    if "chroma_documents_file" in result:
         print(f"  Chroma Documents: {result['chroma_documents_file']}\n")
 
     return result
@@ -452,21 +475,29 @@ Examples:
 def main():
     """Main entry point."""
     parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument('owner', nargs='?', default=None)
-    parser.add_argument('repo', nargs='?', default=None)
-    parser.add_argument('--help', action='store_true')
-    parser.add_argument('--quiet', action='store_true')
-    parser.add_argument('--diffs', action='store_true', help='Fetch detailed code diffs with per-file patches')
+    parser.add_argument("owner", nargs="?", default=None)
+    parser.add_argument("repo", nargs="?", default=None)
+    parser.add_argument("--help", action="store_true")
+    parser.add_argument("--quiet", action="store_true")
     parser.add_argument(
-        '--pr-diff-limit',
+        "--diffs", action="store_true", help="Fetch detailed code diffs with per-file patches"
+    )
+    parser.add_argument(
+        "--pr-diff-limit",
         type=int,
         default=1000,
-        help='Max PRs to fetch commits+file patches for with --diffs (0=skip PR enrichment, default=1000)',
+        help="Max PRs to fetch commits+file patches for with --diffs (0=skip PR enrichment, default=1000)",
     )
-    parser.add_argument('--since', default=None, help='Include commits on/after this ISO 8601 timestamp')
-    parser.add_argument('--until', default=None, help='Include commits on/before this ISO 8601 timestamp')
-    parser.add_argument('--days', type=int, default=None, help='Include commits from the last N days')
-    parser.add_argument('--output', default='data', help='Output directory for results')
+    parser.add_argument(
+        "--since", default=None, help="Include commits on/after this ISO 8601 timestamp"
+    )
+    parser.add_argument(
+        "--until", default=None, help="Include commits on/before this ISO 8601 timestamp"
+    )
+    parser.add_argument(
+        "--days", type=int, default=None, help="Include commits from the last N days"
+    )
+    parser.add_argument("--output", default="data", help="Output directory for results")
 
     args = parser.parse_args()
 
@@ -481,7 +512,7 @@ def main():
             args.days,
         )
     except ValueError as e:
-        print(f'ERROR: {e}')
+        print(f"ERROR: {e}")
         sys.exit(1)
 
     ingest_repo(
@@ -496,5 +527,5 @@ def main():
     )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

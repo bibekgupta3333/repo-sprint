@@ -11,21 +11,21 @@ Usage:
     python scripts/ingest_local.py repos/go --owner golang --repo go --offline --diffs
 """
 
-import sys
-import json
 import argparse
-from pathlib import Path
-
-from sprint_common.paths import PROJECT_ROOT
+import json
+import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 
+from sprint_common.paths import PROJECT_ROOT
 
 # Load .env file (for GITHUB_TOKEN, etc.)
 try:
     from dotenv import load_dotenv
+
     _proj_root = PROJECT_ROOT
-    for _env_name in ('.env', '.env.local'):
+    for _env_name in (".env", ".env.local"):
         _env_path = _proj_root / _env_name
         try:
             if _env_path.exists():
@@ -35,15 +35,15 @@ try:
 except ImportError:
     pass
 
+from sprint_common.data.formatter import ChromaFormatter
+from sprint_common.data.preprocessor import SprintPreprocessor
 from sprint_common.ingest.core import Analyzer, Processor
 from sprint_common.ingest.core.local_scraper import LocalScraper
-from sprint_common.data.preprocessor import SprintPreprocessor
-from sprint_common.data.formatter import ChromaFormatter
-
 
 # --------------------------------------------------------------------------- #
 #  Time window helpers (same logic as scripts/ingest.py)                      #
 # --------------------------------------------------------------------------- #
+
 
 def _parse_iso8601(value: str) -> datetime:
     dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -69,9 +69,7 @@ def resolve_time_window(
         if days <= 0:
             raise ValueError("--days must be a positive integer")
         if since_dt or until_dt:
-            raise ValueError(
-                "--days cannot be used together with --since or --until"
-            )
+            raise ValueError("--days cannot be used together with --since or --until")
         since_dt = datetime.now(timezone.utc) - timedelta(days=days)
 
     if since_dt and until_dt and since_dt > until_dt:
@@ -86,6 +84,7 @@ def resolve_time_window(
 # --------------------------------------------------------------------------- #
 #  Main ingestion                                                             #
 # --------------------------------------------------------------------------- #
+
 
 def ingest_local(
     repo_path: str,
@@ -121,12 +120,12 @@ def ingest_local(
 
     # ---- Step 1: Hybrid ingest ----------------------------------------- #
     if verbose:
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"STEP 1: Ingesting {owner}/{repo}")
         mode = "OFFLINE (local only)" if offline else "HYBRID (local + API)"
         print(f"  Mode: {mode}")
         print(f"  Local clone: {repo_path}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
     scraper = LocalScraper(repo_path)
     repo_data = scraper.ingest(
@@ -151,8 +150,12 @@ def ingest_local(
     # If hybrid mode with diffs, also enrich PRs with commits + file lists
     if fetch_diffs and not offline and repo_data.get("prs"):
         _enrich_prs_from_api(
-            owner, repo, repo_data, scraper.api,
-            pr_diff_limit=pr_diff_limit, verbose=verbose,
+            owner,
+            repo,
+            repo_data,
+            scraper.api,
+            pr_diff_limit=pr_diff_limit,
+            verbose=verbose,
         )
 
     # Save raw
@@ -161,18 +164,18 @@ def ingest_local(
 
     # ---- Step 2: Analyze ----------------------------------------------- #
     if verbose:
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"STEP 2: Analyzing {owner}/{repo}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
     analyzer = Analyzer(raw_file)
     analyzer.analyze()
 
     # ---- Step 3: Process ----------------------------------------------- #
     if verbose:
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
         print(f"STEP 3: Processing {owner}/{repo}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
     processor = Processor(raw_file)
     processed_data = processor.process()
@@ -181,9 +184,9 @@ def ingest_local(
 
     # ---- Step 4: Sprint output ----------------------------------------- #
     if verbose:
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
         print(f"STEP 4: Creating sprint-based output")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
     try:
         preprocessor = SprintPreprocessor(repo_data)
@@ -224,6 +227,7 @@ def ingest_local(
     except Exception as e:
         print(f"  Warning: Could not create sprint output: {e}")
         import traceback
+
         traceback.print_exc()
 
     # ---- Done ---------------------------------------------------------- #
@@ -244,6 +248,7 @@ def ingest_local(
 #  Helpers                                                                    #
 # --------------------------------------------------------------------------- #
 
+
 def _build_pr_commit_map(
     repo_data: dict,
 ) -> dict:
@@ -257,10 +262,11 @@ def _build_pr_commit_map(
     Returns ``{pr_number: {'commits': [...], 'diffs': [...]}}``
     """
     import re
+
     # Patterns that reference a PR number in commit messages
     _PR_REF = re.compile(
-        r'\(#(\d+)\)'
-        r'|Merge pull request #(\d+)',
+        r"\(#(\d+)\)"
+        r"|Merge pull request #(\d+)",
     )
 
     # Build SHA → diff lookup
@@ -280,10 +286,12 @@ def _build_pr_commit_map(
                     "commits": [],
                     "diffs": [],
                 }
-            pr_map[pr_num]["commits"].append({
-                "sha": commit.get("sha", ""),
-                "message": msg[:200],
-            })
+            pr_map[pr_num]["commits"].append(
+                {
+                    "sha": commit.get("sha", ""),
+                    "message": msg[:200],
+                }
+            )
             sha_short = (commit.get("sha") or "")[:7]
             diff = diff_by_sha.get(sha_short)
             if diff:
@@ -344,9 +352,7 @@ def _enrich_prs_from_api(
             unmatched += 1
 
     if verbose:
-        print(f"\n  PR enrichment (local only): "
-              f"{local_matched} matched, "
-              f"{unmatched} unmatched")
+        print(f"\n  PR enrichment (local only): {local_matched} matched, {unmatched} unmatched")
 
 
 def _print_code_summary(repo_data: dict):
@@ -359,9 +365,9 @@ def _print_code_summary(repo_data: dict):
     total_del = sum(d.get("total_deletions", 0) for d in diffs)
     total_files = sum(d.get("files_changed", 0) for d in diffs)
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("Code-Change Summary")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print(f"  Commits with diffs: {len(diffs)}")
     print(f"  Total additions:    +{total_add:,}")
     print(f"  Total deletions:    -{total_del:,}")
@@ -461,7 +467,9 @@ def main():
 
     try:
         commit_since, commit_until = resolve_time_window(
-            args.since, args.until, args.days,
+            args.since,
+            args.until,
+            args.days,
         )
     except ValueError as e:
         print(f"ERROR: {e}")

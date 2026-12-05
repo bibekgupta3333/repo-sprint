@@ -57,24 +57,16 @@ def build_run_metrics(state: Any, started_at: float, finished_at: float) -> dict
 
     valid_sources = [s for s in stage_sources.values() if s is not None]
     parse_success_count = sum(1 for s in valid_sources if s in {"llm", "fallback", "rule"})
-    parse_success_rate = (
-        parse_success_count / len(valid_sources) if valid_sources else None
-    )
+    parse_success_rate = parse_success_count / len(valid_sources) if valid_sources else None
 
     fallback_count = sum(1 for s in valid_sources if s == "fallback")
     fallback_rate = fallback_count / len(valid_sources) if valid_sources else None
 
     citations = list(getattr(state, "evidence_citations", []) or [])
     non_empty_citations = [c for c in citations if isinstance(c, str) and c.strip()]
-    citation_quality_score = (
-        len(non_empty_citations) / max(1, len(citations)) if citations else 0.0
-    )
+    citation_quality_score = len(non_empty_citations) / max(1, len(citations)) if citations else 0.0
 
-    repo_id = (
-        state.repositories[0]
-        if getattr(state, "repositories", None)
-        else "unknown"
-    )
+    repo_id = state.repositories[0] if getattr(state, "repositories", None) else "unknown"
     tracker = getattr(state, "lora_performance_tracker", {}) or {}
     tracker_f1 = None
     if repo_id in tracker:
@@ -94,7 +86,7 @@ def build_run_metrics(state: Any, started_at: float, finished_at: float) -> dict
         feats = getattr(state, "features", {}) or {}
         activity = feats.get("activity", {}) or {}
         precision = float(activity.get("pr_merge_rate", 0.0) or 0.0)
-        recall    = float(activity.get("issue_resolution_rate", 0.0) or 0.0)
+        recall = float(activity.get("issue_resolution_rate", 0.0) or 0.0)
 
         missing = []
         if "pr_merge_rate" not in activity:
@@ -125,7 +117,8 @@ def build_run_metrics(state: Any, started_at: float, finished_at: float) -> dict
 
         if missing and activity:
             f1_warnings.append(
-                "Missing signals in payload: " + ", ".join(missing)
+                "Missing signals in payload: "
+                + ", ".join(missing)
                 + ". F1 reflects only the fields that were provided."
             )
     except Exception as exc:

@@ -3,14 +3,15 @@
 Combines LocalGitScraper (commits/diffs) with the existing API Scraper
 (issues/PRs) for hybrid ingestion.
 """
+
 import json
+import sys
 from pathlib import Path
-from typing import Optional, List
+from typing import List, Optional
+
+from sprint_common.ingest.local_git import LocalGitScraper
 
 from .scraper import Scraper, link_issues_to_pull_requests
-
-import sys
-from sprint_common.ingest.local_git import LocalGitScraper
 
 
 class LocalScraper:
@@ -95,7 +96,8 @@ class LocalScraper:
 
             try:
                 api_issues, api_prs = self.api.get_issues_and_prs(
-                    owner, repo,
+                    owner,
+                    repo,
                     issues_limit=issues_limit,
                     prs_limit=prs_limit,
                 )
@@ -105,21 +107,16 @@ class LocalScraper:
 
                 # Merge: API issues take priority, local fill gaps
                 api_issue_nums = {i["number"] for i in api_issues}
-                issues = api_issues + [
-                    i for i in local_issues
-                    if i["number"] not in api_issue_nums
-                ]
+                issues = api_issues + [i for i in local_issues if i["number"] not in api_issue_nums]
 
                 # Merge: API PRs take priority, local fill gaps
                 api_pr_nums = {p["number"] for p in api_prs}
-                prs = api_prs + [
-                    p for p in local_prs
-                    if p["number"] not in api_pr_nums
-                ]
+                prs = api_prs + [p for p in local_prs if p["number"] not in api_pr_nums]
             except Exception as e:
                 print(f"  Warning: Could not fetch issues/PRs via API: {e}")
-                print(f"  Using {len(local_issues)} issues, "
-                      f"{len(local_prs)} PRs from commit trailers")
+                print(
+                    f"  Using {len(local_issues)} issues, {len(local_prs)} PRs from commit trailers"
+                )
 
             # Link issues to PRs using closing keywords
             link_issues_to_pull_requests(issues, prs)
@@ -130,8 +127,10 @@ class LocalScraper:
                 pr.setdefault("file_diffs", [])
         else:
             if verbose:
-                print(f"\n--- Offline mode: {len(local_prs)} PRs/CLs, "
-                      f"{len(local_issues)} issues from commit trailers ---")
+                print(
+                    f"\n--- Offline mode: {len(local_prs)} PRs/CLs, "
+                    f"{len(local_issues)} issues from commit trailers ---"
+                )
 
         # ----- Merge into unified RepoData schema --------------------- #
         result = {
@@ -149,18 +148,18 @@ class LocalScraper:
         }
 
         if verbose:
-            print(f"\n  Total: {len(result['commits'])} commits, "
-                  f"{len(result['issues'])} issues, {len(result['prs'])} PRs, "
-                  f"{len(result['commit_diffs'])} diffs")
+            print(
+                f"\n  Total: {len(result['commits'])} commits, "
+                f"{len(result['issues'])} issues, {len(result['prs'])} PRs, "
+                f"{len(result['commit_diffs'])} diffs"
+            )
 
         return result
 
     def save(self, repo_data: dict, output_dir: str = "data/raw") -> str:
         """Save ingested data to JSON — same as ``Scraper.save()``."""
         Path(output_dir).mkdir(parents=True, exist_ok=True)
-        filename = (
-            f"{output_dir}/{repo_data['owner']}_{repo_data['name']}.json"
-        )
+        filename = f"{output_dir}/{repo_data['owner']}_{repo_data['name']}.json"
         with open(filename, "w", encoding="utf-8") as f:
             json.dump(repo_data, f, indent=2)
         print(f"  Saved to {filename}")

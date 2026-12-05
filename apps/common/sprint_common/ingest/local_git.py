@@ -15,22 +15,44 @@ import subprocess
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional, List
-
+from typing import List, Optional
 
 # --------------------------------------------------------------------------- #
 #  Language detection (mirrors GitHubScraper._extract_language_from_filename)  #
 # --------------------------------------------------------------------------- #
 
 _EXT_TO_LANG = {
-    ".py": "Python", ".js": "JavaScript", ".ts": "TypeScript",
-    ".jsx": "JSX", ".tsx": "TSX", ".go": "Go", ".java": "Java",
-    ".cpp": "C++", ".c": "C", ".h": "C Header", ".rs": "Rust",
-    ".rb": "Ruby", ".php": "PHP", ".cs": "C#", ".swift": "Swift",
-    ".kt": "Kotlin", ".scala": "Scala", ".r": "R", ".sql": "SQL",
-    ".sh": "Shell", ".json": "JSON", ".yaml": "YAML", ".yml": "YAML",
-    ".xml": "XML", ".html": "HTML", ".css": "CSS", ".scss": "SCSS",
-    ".md": "Markdown", ".txt": "Text", ".vim": "Vim", ".s": "Assembly",
+    ".py": "Python",
+    ".js": "JavaScript",
+    ".ts": "TypeScript",
+    ".jsx": "JSX",
+    ".tsx": "TSX",
+    ".go": "Go",
+    ".java": "Java",
+    ".cpp": "C++",
+    ".c": "C",
+    ".h": "C Header",
+    ".rs": "Rust",
+    ".rb": "Ruby",
+    ".php": "PHP",
+    ".cs": "C#",
+    ".swift": "Swift",
+    ".kt": "Kotlin",
+    ".scala": "Scala",
+    ".r": "R",
+    ".sql": "SQL",
+    ".sh": "Shell",
+    ".json": "JSON",
+    ".yaml": "YAML",
+    ".yml": "YAML",
+    ".xml": "XML",
+    ".html": "HTML",
+    ".css": "CSS",
+    ".scss": "SCSS",
+    ".md": "Markdown",
+    ".txt": "Text",
+    ".vim": "Vim",
+    ".s": "Assembly",
 }
 
 
@@ -43,6 +65,7 @@ def _lang_from_filename(filename: str) -> str:
 # --------------------------------------------------------------------------- #
 #  Git CLI helpers                                                            #
 # --------------------------------------------------------------------------- #
+
 
 def _run_git(repo_path: str, args: list[str], timeout: int = 120) -> str:
     """Run a git command and return stdout.
@@ -62,7 +85,10 @@ def _run_git(repo_path: str, args: list[str], timeout: int = 120) -> str:
     stderr = result.stderr.decode("utf-8", errors="replace")
     if result.returncode != 0:
         raise subprocess.CalledProcessError(
-            result.returncode, cmd, stdout, stderr,
+            result.returncode,
+            cmd,
+            stdout,
+            stderr,
         )
     return stdout
 
@@ -72,18 +98,25 @@ def _run_git(repo_path: str, args: list[str], timeout: int = 120) -> str:
 #  commit messages don't break the parser.                                    #
 # --------------------------------------------------------------------------- #
 
-_FIELD_SEP = "†"          # separates fields within a record
+_FIELD_SEP = "†"  # separates fields within a record
 _RECORD_SEP = "‡‡‡END‡‡‡"  # separates records
-_BODY_SEP = "‡‡‡BODY‡‡‡"   # separates commit body from header fields
+_BODY_SEP = "‡‡‡BODY‡‡‡"  # separates commit body from header fields
 
-_LOG_FORMAT = _FIELD_SEP.join([
-    "%H",     # full SHA
-    "%h",     # short SHA
-    "%s",     # subject (first line of message)
-    "%an",    # author name
-    "%ae",    # author email
-    "%aI",    # author date ISO 8601
-]) + _BODY_SEP + "%b" + _RECORD_SEP
+_LOG_FORMAT = (
+    _FIELD_SEP.join(
+        [
+            "%H",  # full SHA
+            "%h",  # short SHA
+            "%s",  # subject (first line of message)
+            "%an",  # author name
+            "%ae",  # author email
+            "%aI",  # author date ISO 8601
+        ]
+    )
+    + _BODY_SEP
+    + "%b"
+    + _RECORD_SEP
+)
 
 # Separator for batch diff extraction via `git log --numstat`
 _BATCH_COMMIT_SEP = "‡‡‡COMMIT‡‡‡"
@@ -92,6 +125,7 @@ _BATCH_COMMIT_SEP = "‡‡‡COMMIT‡‡‡"
 # --------------------------------------------------------------------------- #
 #  LocalGitScraper                                                            #
 # --------------------------------------------------------------------------- #
+
 
 class LocalGitScraper:
     """Extract commits and code diffs from a local git clone.
@@ -104,9 +138,7 @@ class LocalGitScraper:
     def __init__(self, repo_path: str):
         self.repo_path = str(Path(repo_path).resolve())
         if not Path(self.repo_path, ".git").exists():
-            raise FileNotFoundError(
-                f"Not a git repository: {self.repo_path}"
-            )
+            raise FileNotFoundError(f"Not a git repository: {self.repo_path}")
 
     # ------------------------------------------------------------------ #
     #  Repository metadata                                                #
@@ -123,18 +155,14 @@ class LocalGitScraper:
 
         remote_url = ""
         try:
-            remote_url = _run_git(
-                self.repo_path, ["remote", "get-url", "origin"]
-            ).strip()
+            remote_url = _run_git(self.repo_path, ["remote", "get-url", "origin"]).strip()
         except Exception:
             pass
 
         html_url = remote_url or f"https://github.com/{owner}/{repo}"
         # Normalise SSH style URLs to HTTPS
         if html_url.startswith("git@github.com:"):
-            html_url = html_url.replace(
-                "git@github.com:", "https://github.com/"
-            )
+            html_url = html_url.replace("git@github.com:", "https://github.com/")
         if html_url.endswith(".git"):
             html_url = html_url[:-4]
 
@@ -209,26 +237,48 @@ class LocalGitScraper:
 
         try:
             # Get commit metadata
-            meta_raw = _run_git(self.repo_path, [
-                "show", sha, "--format=%H†%s†%an†%aI", "--no-patch",
-            ])
+            meta_raw = _run_git(
+                self.repo_path,
+                [
+                    "show",
+                    sha,
+                    "--format=%H†%s†%an†%aI",
+                    "--no-patch",
+                ],
+            )
             parts = meta_raw.strip().split("†")
             if len(parts) < 4:
                 return None
 
             full_sha, message, author, date_str = (
-                parts[0], parts[1], parts[2], parts[3],
+                parts[0],
+                parts[1],
+                parts[2],
+                parts[3],
             )
 
             # Get numstat (additions  deletions  filename)
-            numstat_raw = _run_git(self.repo_path, [
-                "show", sha, "--numstat", "--format=",
-            ])
+            numstat_raw = _run_git(
+                self.repo_path,
+                [
+                    "show",
+                    sha,
+                    "--numstat",
+                    "--format=",
+                ],
+            )
 
             # Get name-status (status  filename)
-            status_raw = _run_git(self.repo_path, [
-                "diff-tree", "--no-commit-id", "-r", "--name-status", sha,
-            ])
+            status_raw = _run_git(
+                self.repo_path,
+                [
+                    "diff-tree",
+                    "--no-commit-id",
+                    "-r",
+                    "--name-status",
+                    sha,
+                ],
+            )
 
             # Build status lookup
             status_map: dict[str, str] = {}
@@ -285,7 +335,8 @@ class LocalGitScraper:
         """
         fmt = f"{_BATCH_COMMIT_SEP}%n%H{_FIELD_SEP}%s{_FIELD_SEP}%an{_FIELD_SEP}%aI"
         args = [
-            "log", branch,
+            "log",
+            branch,
             f"--format={fmt}",
             "--numstat",
         ]
@@ -351,8 +402,8 @@ class LocalGitScraper:
                     patch_lines.append(line)
 
             numstat_text = "\n".join(numstat_lines)
-            file_diffs, language_breakdown, total_add, total_del = (
-                self._parse_numstat_lines(numstat_text)
+            file_diffs, language_breakdown, total_add, total_del = self._parse_numstat_lines(
+                numstat_text
             )
 
             # Parse patches and attach to file_diffs
@@ -361,22 +412,26 @@ class LocalGitScraper:
                 for fd in file_diffs:
                     fd["patch"] = file_patches.get(fd["filename"], "")
 
-            diffs.append({
-                "sha": short_sha,
-                "sha_full": full_sha,
-                "message": message[:200],
-                "author": author,
-                "created_at": date_str,
-                "total_additions": total_add,
-                "total_deletions": total_del,
-                "files_changed": len(file_diffs),
-                "file_diffs": file_diffs,
-                "language_breakdown": dict(language_breakdown),
-            })
+            diffs.append(
+                {
+                    "sha": short_sha,
+                    "sha_full": full_sha,
+                    "message": message[:200],
+                    "author": author,
+                    "created_at": date_str,
+                    "total_additions": total_add,
+                    "total_deletions": total_del,
+                    "files_changed": len(file_diffs),
+                    "file_diffs": file_diffs,
+                    "language_breakdown": dict(language_breakdown),
+                }
+            )
 
         if verbose:
-            print(f"  Batch extracted {len(diffs)} commit diffs"
-                  f"{' (with patches)' if include_patches else ''}")
+            print(
+                f"  Batch extracted {len(diffs)} commit diffs"
+                f"{' (with patches)' if include_patches else ''}"
+            )
 
         return diffs
 
@@ -416,9 +471,16 @@ class LocalGitScraper:
             return None
 
         try:
-            patch_raw = _run_git(self.repo_path, [
-                "show", sha, "--format=", "-p",
-            ], timeout=30)
+            patch_raw = _run_git(
+                self.repo_path,
+                [
+                    "show",
+                    sha,
+                    "--format=",
+                    "-p",
+                ],
+                timeout=30,
+            )
 
             # Split patch by file headers ("diff --git a/... b/...")
             file_patches: dict[str, str] = {}
@@ -471,11 +533,13 @@ class LocalGitScraper:
             # format: "  <count>\t<name> <email>"
             m = re.match(r"(\d+)\t(.+?)\s+<(.+?)>", line)
             if m:
-                contributors.append({
-                    "commits": int(m.group(1)),
-                    "name": m.group(2),
-                    "email": m.group(3),
-                })
+                contributors.append(
+                    {
+                        "commits": int(m.group(1)),
+                        "name": m.group(2),
+                        "email": m.group(3),
+                    }
+                )
         return contributors
 
     # ------------------------------------------------------------------ #
@@ -515,7 +579,8 @@ class LocalGitScraper:
 
             # Extract review URL
             review_match = re.search(
-                r"Reviewed-on:\s+(https?://\S+)", body,
+                r"Reviewed-on:\s+(https?://\S+)",
+                body,
             )
             review_url = review_match.group(1) if review_match else ""
 
@@ -527,7 +592,8 @@ class LocalGitScraper:
 
             # Extract reviewers
             reviewers = re.findall(
-                r"Reviewed-by:\s+(.+?)\s*<(.+?)>", body,
+                r"Reviewed-by:\s+(.+?)\s*<(.+?)>",
+                body,
             )
 
             # Extract labels from commit subject prefix (e.g., "net/http:")
@@ -542,7 +608,8 @@ class LocalGitScraper:
 
             # Extract linked issue numbers
             issue_refs = re.findall(
-                r"(?:Fixes|Updates|Closes|Resolves)\s+#(\d+)", body,
+                r"(?:Fixes|Updates|Closes|Resolves)\s+#(\d+)",
+                body,
             )
 
             # LUCI CI result
@@ -562,15 +629,14 @@ class LocalGitScraper:
                 "body": body.split("Change-Id:")[0].strip(),
                 "additions": 0,
                 "deletions": 0,
-                "commits": [{
-                    "sha": commit.get("sha", ""),
-                    "message": subject[:200],
-                }],
-                "file_diffs": [],
-                "reviewers": [
-                    {"login": name.strip(), "email": email}
-                    for name, email in reviewers
+                "commits": [
+                    {
+                        "sha": commit.get("sha", ""),
+                        "message": subject[:200],
+                    }
                 ],
+                "file_diffs": [],
+                "reviewers": [{"login": name.strip(), "email": email} for name, email in reviewers],
                 "change_id": change_id,
                 "auto_submit": auto_submit,
                 "ci_passed": ci_passed,
@@ -672,16 +738,19 @@ class LocalGitScraper:
             total = self.get_commit_count(since=since, until=until)
             effective = min(total, limit) if limit else total
             print(f"  Local repo: {self.repo_path}")
-            print(f"  Commits in range: {total}" + (
-                f" (limited to {effective})" if limit and limit < total else ""
-            ))
+            print(
+                f"  Commits in range: {total}"
+                + (f" (limited to {effective})" if limit and limit < total else "")
+            )
 
         repo_info = self.get_repo_info(owner, repo)
 
         if verbose:
             print("  Extracting commits via git log ...")
         commits = self.get_commits(
-            since=since, until=until, limit=limit,
+            since=since,
+            until=until,
+            limit=limit,
         )
         if verbose:
             print(f"  Extracted {len(commits)} commits")
@@ -690,13 +759,14 @@ class LocalGitScraper:
         commit_diffs: list[dict] = []
         if fetch_diffs:
             commit_diffs = self.get_commit_diffs_batch(
-                since=since, until=until, limit=limit, verbose=verbose,
+                since=since,
+                until=until,
+                limit=limit,
+                verbose=verbose,
             )
 
             # Build lookup and attach diffs to commits
-            diff_by_short: dict[str, dict] = {
-                d["sha"][:7]: d for d in commit_diffs
-            }
+            diff_by_short: dict[str, dict] = {d["sha"][:7]: d for d in commit_diffs}
             for commit in commits:
                 short = (commit.get("sha") or "")[:7]
                 commit["diff"] = diff_by_short.get(short)
@@ -716,8 +786,7 @@ class LocalGitScraper:
             if not skip_local_issues:
                 issues = self.get_issues_from_commits(commits)
             if verbose:
-                print(f"  Found {len(prs)} PRs/CLs, "
-                      f"{len(issues)} issue refs")
+                print(f"  Found {len(prs)} PRs/CLs, {len(issues)} issue refs")
         elif verbose:
             print("  Skipping local PR/issue extraction (flags set)")
 
@@ -760,19 +829,21 @@ class LocalGitScraper:
             author_email = parts[4].strip()
             date_str = parts[5].strip()
 
-            commits.append({
-                "sha": short_sha or full_sha[:7],
-                "sha_full": full_sha,
-                "message": message[:200],
-                "author": {
-                    "login": author_name,
+            commits.append(
+                {
+                    "sha": short_sha or full_sha[:7],
+                    "sha_full": full_sha,
+                    "message": message[:200],
+                    "author": {
+                        "login": author_name,
+                        "url": "",
+                    },
+                    "created_at": date_str,
                     "url": "",
-                },
-                "created_at": date_str,
-                "url": "",
-                "body": body.strip(),
-                "diff": None,
-            })
+                    "body": body.strip(),
+                    "diff": None,
+                }
+            )
         return commits
 
     @staticmethod
@@ -799,7 +870,9 @@ class LocalGitScraper:
                 continue
 
             add_str, del_str, filename = (
-                num_parts[0], num_parts[1], num_parts[2],
+                num_parts[0],
+                num_parts[1],
+                num_parts[2],
             )
 
             # Binary files show "-" for additions/deletions
@@ -815,23 +888,30 @@ class LocalGitScraper:
             if status_map:
                 file_status = status_map.get(filename, "modified")
 
-            file_diffs.append({
-                "filename": filename,
-                "status": file_status,
-                "additions": additions,
-                "deletions": deletions,
-                "changes": additions + deletions,
-                "patch": "",
-            })
+            file_diffs.append(
+                {
+                    "filename": filename,
+                    "status": file_status,
+                    "additions": additions,
+                    "deletions": deletions,
+                    "changes": additions + deletions,
+                    "patch": "",
+                }
+            )
 
         return file_diffs, dict(language_breakdown), total_additions, total_deletions
 
     def _detect_primary_language(self) -> str:
         """Detect the primary language by sampling tracked file extensions."""
         try:
-            raw = _run_git(self.repo_path, [
-                "ls-files", "--cached",
-            ], timeout=30)
+            raw = _run_git(
+                self.repo_path,
+                [
+                    "ls-files",
+                    "--cached",
+                ],
+                timeout=30,
+            )
             counts: dict[str, int] = defaultdict(int)
             for line in raw.splitlines():
                 lang = _lang_from_filename(line.strip())
