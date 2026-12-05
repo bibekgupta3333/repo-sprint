@@ -25,3 +25,15 @@ function downloadBlob(filename, content, mimeType) {
   anchor.remove();
   URL.revokeObjectURL(url);
 }
+
+let chartsUnavailableWarned = false;
+
+/** True when Chart.js loaded (it comes from a CDN, so it is missing offline). */
+function chartsAvailable() {
+  if (typeof Chart !== 'undefined') return true;
+  if (!chartsUnavailableWarned) {
+    console.warn('Chart.js is not loaded (offline?); charts are skipped.');
+    chartsUnavailableWarned = true;
+  }
+  return false;
+}

@@ -79,8 +79,10 @@ class DashboardView extends AppComponent {
 
     // Render dashboard charts
     setTimeout(() => {
+      if (!chartsAvailable()) return;
       const radarCtx = document.getElementById('dashboard-chart-radar');
       if (radarCtx) {
+        DashboardView.releaseCanvas(radarCtx, this.state.dashboardCharts.radar);
         this.state.dashboardCharts.radar = new Chart(radarCtx, {
           type: 'radar',
           data: {
@@ -103,6 +105,7 @@ class DashboardView extends AppComponent {
         const high = risks.filter(item => (item.severity ?? 0) >= 0.7).length;
         const med = risks.filter(item => (item.severity ?? 0) >= 0.4 && (item.severity ?? 0) < 0.7).length;
         const low = risks.filter(item => (item.severity ?? 0) < 0.4).length;
+        DashboardView.releaseCanvas(dCtx, this.state.dashboardCharts.risks);
         this.state.dashboardCharts.risks = new Chart(dCtx, {
           type: 'doughnut',
           data: {
@@ -120,6 +123,17 @@ class DashboardView extends AppComponent {
     this.applyDashboardMotionChoreography();
     this.app.deepLink.syncDeepLinkState();
     this.app.keyboard.refreshFocusableCards();
+  }
+
+  /**
+   * Destroy any chart bound to ``canvas`` (and the previously tracked chart) so a new
+   * Chart can be created. Back-to-back renders schedule several deferred chart builds,
+   * which otherwise hit Chart.js "Canvas is already in use".
+   */
+  static releaseCanvas(canvas, previousChart) {
+    if (previousChart && previousChart.destroy) previousChart.destroy();
+    const existing = typeof Chart.getChart === 'function' ? Chart.getChart(canvas) : null;
+    if (existing) existing.destroy();
   }
 
   applyDashboardMotionChoreography() {

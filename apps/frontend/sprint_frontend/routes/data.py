@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from ..services import AppServices
+from ..services.data_files import InvalidSprintFileError
 from ..validation import error_response
 
 
@@ -31,6 +32,9 @@ def build_router(services: AppServices) -> APIRouter:
         if not safe_name.endswith(".json"):
             return error_response(400, "Only JSON files are supported")
 
-        return JSONResponse(content=data_files.load(file_path))
+        try:
+            return JSONResponse(content=data_files.load(file_path))
+        except InvalidSprintFileError as exc:
+            return error_response(422, str(exc))
 
     return router

@@ -352,9 +352,127 @@ def test_analyze_failure_returns_traceback(env):
     assert body["error"] == "boom"
 
 
-def test_analyze_route_is_not_registered(client):
-    # Pinned current behaviour: the handler exists but has no route decorator.
-    assert client.post("/api/analyze", json={"repositories": ["a/b"]}).status_code in (404, 405)
+def _local_sprints(env, name: str = "Acme_widget_sprints.json") -> None:
+    sprints = [
+        {"sprint_id": "old", "end_date": "2024-01-01T00:00:00Z", "repo": "acme/widget"},
+        {
+            "sprint_id": "new",
+            "start_date": "2024-02-01T00:00:00Z",
+            "end_date": "2024-02-14T00:00:00Z",
+            "repo": "acme/widget",
+            "issues": [{"number": 7, "title": "t", "state": "closed"}],
+            "prs": [{"merged": True}],
+            "commits": [{"author": "alice"}],
+        },
+    ]
+    (env.data_dir / name).write_text(json.dumps(sprints))
+
+
+def test_analyze_repo_uses_latest_local_sprint(client, env):
+    # The UI's repo-only mode posts here; it used to 404 (handler had no route).
+    _local_sprints(env)
+    resp = client.post(
+        "/api/analyze", json={"repositories": ["acme/widget"], "model": "other", "eval_mode": None}
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert set(body) == RESULT_KEYS | {"data_source"}
+    assert body["organization"] == "acme"
+    assert body["model_used"] == "other"
+    assert body["data_source"] == "data/Acme_widget_sprints.json"
+    result = body["result"]
+    assert result["sprint_id"] == "new"
+    assert result["eval_mode"] == "resilient"
+    assert [i["number"] for i in result["github_issues"]] == [7]
+    assert FakeOrchestrator.instances[-1].ollama_client.config.model_name == "base-model"
+    history = json.loads((env.history_dir / "acme.json").read_text())
+    assert history["runs"][-1]["source"] == "analyze"
+
+
+def test_analyze_repo_accepts_github_url(client, env):
+    _local_sprints(env)
+    resp = client.post("/api/analyze", json={"repositories": ["https://github.com/acme/widget"]})
+    assert resp.status_code == 200
+    assert resp.json()["result"]["sprint_id"] == "new"
+
+
+@pytest.mark.parametrize(
+    "body,status,error",
+    [
+        ({}, 400, "repositories list is required"),
+        ({"repositories": None}, 400, "repositories list is required"),
+        ({"repositories": [None, " "]}, 400, "repositories list is required"),
+        ({"repositories": ["widget"]}, 400, "repository must be given as 'owner/repo'"),
+    ],
+)
+def test_analyze_repo_validation(client, body, status, error):
+    resp = client.post("/api/analyze", json=body)
+    assert resp.status_code == status
+    assert resp.json() == {"error": error}
+
+
+def test_analyze_repo_without_local_data(client):
+    resp = client.post("/api/analyze", json={"repositories": ["ghost/repo"]})
+    assert resp.status_code == 404
+    assert "No local sprint data for 'ghost/repo'" in resp.json()["error"]
+
+
+def test_analyze_repo_invalid_local_file(client, env):
+    (env.data_dir / "acme_widget_sprints.json").write_text("{not json")
+    resp = client.post("/api/analyze", json={"repositories": ["acme/widget"]})
+    assert resp.status_code == 422
+    assert "acme_widget_sprints.json is not valid JSON" in resp.json()["error"]
+
+
+def test_analyze_repo_503_without_orchestrator(env):
+    with env.make_client(FailingInit) as c:
+        resp = c.post("/api/analyze", json={"repositories": ["a/b"]})
+    assert resp.status_code == 503
+
+
+@pytest.mark.parametrize("path", ["/api/analyze/sprint", "/api/analyze/query", "/api/analyze"])
+@pytest.mark.parametrize(
+    "raw,error",
+    [
+        ("{not json", "Request body must be valid JSON."),
+        ("[1, 2]", "Request body must be a JSON object."),
+    ],
+)
+def test_analyze_routes_reject_bad_bodies(client, path, raw, error):
+    resp = client.post(path, content=raw, headers={"Content-Type": "application/json"})
+    assert resp.status_code == 400
+    assert resp.json() == {"error": error}
+
+
+@pytest.mark.parametrize(
+    "path,body,error",
+    [
+        (
+            "/api/analyze/sprint",
+            {"owner": None, "repo": "r", "sprint_data": {"a": 1}},
+            "owner and repo fields are required",
+        ),
+        (
+            "/api/analyze/sprint",
+            {"owner": "o", "repo": "r", "sprint_data": "text"},
+            "sprint_data must be a JSON object or a list of sprints",
+        ),
+        (
+            "/api/analyze/query",
+            {"owner": "o", "repo": 5, "query_text": "q"},
+            "owner and repo fields are required",
+        ),
+        (
+            "/api/analyze/query",
+            {"owner": "o", "repo": "r", "query_text": None},
+            "query_text is required",
+        ),
+    ],
+)
+def test_analyze_routes_reject_null_and_wrong_types(client, path, body, error):
+    resp = client.post(path, json=body)
+    assert resp.status_code == 400
+    assert resp.json() == {"error": error}
 
 
 # ── results/history ─────────────────────────────────────────────────────────
@@ -471,6 +589,11 @@ def test_data_routes(client, env):
     assert bad.status_code == 400
     assert bad.json() == {"error": "Only JSON files are supported"}
 
+    (env.data_dir / "broken_sprints.json").write_text("{oops")
+    broken = client.get("/api/data/sprint/broken_sprints.json")
+    assert broken.status_code == 422
+    assert broken.json()["error"].startswith("broken_sprints.json is not valid JSON")
+
 
 # ── org pipeline ────────────────────────────────────────────────────────────
 
@@ -583,3 +706,34 @@ def test_org_pipeline_unknown_job(client):
     resp = client.get("/api/ingestion/org-pipeline/missing")
     assert resp.status_code == 404
     assert resp.json() == {"error": "Ingestion job not found: missing"}
+
+
+def test_org_pipeline_registry_keeps_task_reference(env):
+    from sprint_frontend.services.pipeline import OrgPipelineJobRegistry
+
+    class SlowRunner:
+        async def run(self, cmd, context, *, started_at=None):
+            await asyncio.sleep(0)
+            return 200, {"status": "success"}
+
+    async def scenario() -> None:
+        registry = OrgPipelineJobRegistry(SlowRunner())
+        job = registry.start(["echo"], {})
+        assert len(registry._tasks) == 1
+        await asyncio.gather(*registry._tasks)
+        await asyncio.sleep(0)
+        assert registry._tasks == set()
+        assert registry.status(job["job_id"])["status"] == "success"
+
+    asyncio.run(scenario())
+
+
+def test_settings_artifacts_dir_env_override(tmp_path, monkeypatch):
+    from sprint_common.paths import ARTIFACTS_DIR
+    from sprint_frontend.settings import FrontendSettings
+
+    monkeypatch.delenv("REPO_SPRINT_ARTIFACTS_DIR", raising=False)
+    assert FrontendSettings().inference_history_dir == ARTIFACTS_DIR / "inference_history"
+
+    monkeypatch.setenv("REPO_SPRINT_ARTIFACTS_DIR", str(tmp_path))
+    assert FrontendSettings().inference_history_dir == tmp_path.resolve() / "inference_history"

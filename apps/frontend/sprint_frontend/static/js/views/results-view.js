@@ -119,6 +119,7 @@ class ResultsView extends AppComponent {
     // Destroy existing charts
     Object.values(this.state.charts).forEach(c => c.destroy && c.destroy());
     this.state.charts = {};
+    if (!chartsAvailable()) return;
 
     // Health radar chart
     const radarCtx = document.getElementById('chart-radar');
