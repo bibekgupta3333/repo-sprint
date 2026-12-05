@@ -1,0 +1,15 @@
+usage: agent_cli.py [-h] [-s SPRINT_ID] [-o OUTPUT] [--config-only]
+                    repositories [repositories ...]
+
+Sprint Intelligence Analysis
+
+positional arguments:
+  repositories          GitHub repository URLs (e.g., owner/repo)
+
+options:
+  -h, --help            show this help message and exit
+  -s SPRINT_ID, --sprint-id SPRINT_ID
+                        Sprint or milestone identifier
+  -o OUTPUT, --output OUTPUT
+                        Output file for results (JSON)
+  --config-only         Show configuration and exit

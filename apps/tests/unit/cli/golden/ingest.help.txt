@@ -1,0 +1,32 @@
+
+Usage: python -m sprint_cli.ingest <owner> <repo> [options]
+
+Description:
+  Ingest a GitHub repository: download, analyze, and process code changes
+
+Arguments:
+  <owner>         Repository owner (e.g., golang)
+  <repo>          Repository name (e.g., go)
+
+Options:
+  --help          Show this help message and exit
+  --quiet         Suppress progress output
+  --diffs         Fetch detailed code diffs with per-file patches (slower)
+  --pr-diff-limit N  Max PRs to enrich with commits+files (default: 1000; 0=none)
+    --since ISO8601  Include commits on/after this timestamp
+    --until ISO8601  Include commits on/before this timestamp
+    --days N         Include commits from last N days (exclusive with --since/--until)
+  --output DIR    Output directory for results (default: data)
+
+Outputs:
+  sprints.json    Sprint data with code metrics and commits (includes PR commits)
+  documents.json  ChromaDB documents with code-change intelligence
+
+Examples:
+  python -m sprint_cli.ingest golang go
+  python -m sprint_cli.ingest rust-lang rust --diffs
+  python -m sprint_cli.ingest torvalds linux --diffs --output results --quiet
+  python -m sprint_cli.ingest torvalds linux --diffs --pr-diff-limit 500
+    python -m sprint_cli.ingest golang go --diffs --since 2026-03-01T00:00:00Z --until 2026-03-24T23:59:59Z
+    python -m sprint_cli.ingest golang go --days 14
+    

@@ -108,7 +108,7 @@
 ## Current Project Structure
 
 ```
-scripts/_core/          # Core service modules (KISS principle)
+apps/common/sprint_common/ingest/core/          # Core service modules (KISS principle)
   ├── scraper.py       # GitHub data collection
   ├── processor.py      # Feature extraction (processor pattern)
   ├── analyzer.py       # Data analysis
@@ -147,7 +147,7 @@ requirements.txt        # Python dependencies
 ### Testing
 - Test with real data before staging
 - Manual testing sufficient for research code
-- Use `npm run` commands to validate
+- Use `make` targets (`make check`, `make help`) to validate
 
 ---
 

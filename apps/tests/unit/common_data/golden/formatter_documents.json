@@ -1,0 +1,548 @@
+[
+ {
+  "by_sprint": {
+   "commits": [
+    {
+     "content": "Commit aaaaaaa1111 by alice\n\nfix: crash on start\n\nCode Changes: +100 -20 across 3 files\nFiles:\n- app.py [modified] (+90 -20)\n- README.md [modified] (+10 -0)",
+     "id": "sprint_000_commit_aaaaaaa1111",
+     "metadata": {
+      "author": "alice",
+      "date": "2024-01-02T11:00:00Z",
+      "file_diffs": [
+       {
+        "additions": 90,
+        "deletions": 20,
+        "filename": "app.py",
+        "status": "modified"
+       },
+       {
+        "additions": 10,
+        "filename": "README.md"
+       }
+      ],
+      "files_changed": 3,
+      "has_diff": true,
+      "repo": "acme/widgets",
+      "sha": "aaaaaaa1111",
+      "sprint_id": "sprint_000",
+      "total_additions": 100,
+      "total_deletions": 20,
+      "type": "commit"
+     }
+    },
+    {
+     "content": "Commit bbbbbbb2222 by bob\n\nchore: bump deps\n\nCode Changes: +0 -0 across 0 files\nFiles:\n- none",
+     "id": "sprint_000_commit_bbbbbbb2222",
+     "metadata": {
+      "author": "bob",
+      "date": "2024-01-08T11:00:00Z",
+      "file_diffs": [],
+      "files_changed": 0,
+      "has_diff": false,
+      "repo": "acme/widgets",
+      "sha": "bbbbbbb2222",
+      "sprint_id": "sprint_000",
+      "total_additions": 0,
+      "total_deletions": 0,
+      "type": "commit"
+     }
+    }
+   ],
+   "end_date": "2024-01-14T10:00:00+00:00",
+   "issues": [
+    {
+     "content": "Issue #1: Crash on start\n\nState: open\nLabels: bug\n\nStack trace here",
+     "id": "sprint_000_issue_1",
+     "metadata": {
+      "date": "2024-01-01T10:00:00Z",
+      "issue_number": 1,
+      "labels": [
+       "bug"
+      ],
+      "repo": "acme/widgets",
+      "sprint_id": "sprint_000",
+      "state": "open",
+      "type": "issue"
+     }
+    },
+    {
+     "content": "Issue #2: Docs typo\n\nState: closed\nLabels: none\n\n",
+     "id": "sprint_000_issue_2",
+     "metadata": {
+      "date": "2024-01-03T08:00:00Z",
+      "issue_number": 2,
+      "labels": [],
+      "repo": "acme/widgets",
+      "sprint_id": "sprint_000",
+      "state": "closed",
+      "type": "issue"
+     }
+    },
+    {
+     "content": "Issue #3: Slow query\n\nState: open\nLabels: perf, db\n\np99 is bad",
+     "id": "sprint_000_issue_3",
+     "metadata": {
+      "date": "2024-01-05T12:00:00Z",
+      "issue_number": 3,
+      "labels": [
+       "perf",
+       "db"
+      ],
+      "repo": "acme/widgets",
+      "sprint_id": "sprint_000",
+      "state": "open",
+      "type": "issue"
+     }
+    }
+   ],
+   "prs": [
+    {
+     "content": "PR #10: Fix crash\n\nState: closed\nChanges: +120 -30\n\nFixes #1",
+     "id": "sprint_000_pr_10",
+     "metadata": {
+      "additions": 120,
+      "date": "2024-01-02T09:00:00Z",
+      "deletions": 30,
+      "pr_number": 10,
+      "repo": "acme/widgets",
+      "sprint_id": "sprint_000",
+      "state": "closed",
+      "type": "pr"
+     }
+    },
+    {
+     "content": "PR #11: Abandoned refactor\n\nState: closed\nChanges: +400 -380\n\nNone",
+     "id": "sprint_000_pr_11",
+     "metadata": {
+      "additions": 400,
+      "date": "2024-01-06T09:00:00Z",
+      "deletions": 380,
+      "pr_number": 11,
+      "repo": "acme/widgets",
+      "sprint_id": "sprint_000",
+      "state": "closed",
+      "type": "pr"
+     }
+    },
+    {
+     "content": "PR #12: WIP\n\nState: open\nChanges: +5 -0\n\ndraft",
+     "id": "sprint_000_pr_12",
+     "metadata": {
+      "additions": 5,
+      "date": "2024-01-07T09:00:00Z",
+      "deletions": 0,
+      "pr_number": 12,
+      "repo": "acme/widgets",
+      "sprint_id": "sprint_000",
+      "state": "open",
+      "type": "pr"
+     }
+    }
+   ],
+   "repo": "acme/widgets",
+   "sprint_id": "sprint_000",
+   "start_date": "2024-01-01T10:00:00+00:00",
+   "summary": {
+    "content": "Sprint: sprint_000\nRepository: acme/widgets\nPeriod: 2024-01-01T10:00:00+00:00 to 2024-01-14T10:00:00+00:00\nIssues: 3 (closed: 1)\nPRs: 3 (merged: 1)\nCommits: 2\nCode Changes: +100 -20 across 3 files",
+    "id": "sprint_000_summary",
+    "metadata": {
+     "abandoned_prs": 2,
+     "author_participation": 0.5,
+     "avg_pr_size": 311,
+     "closed_issues": 1,
+     "code_changes": 935,
+     "code_concentration": 0.9946524064171123,
+     "commit_frequency": 0.15384615384615385,
+     "date": "2024-01-01T10:00:00+00:00",
+     "days_span": 13,
+     "files_changed": 3,
+     "is_at_risk": true,
+     "issue_age_avg": 2.5,
+     "issue_resolution_rate": 0.3333333333333333,
+     "language_breakdown": {
+      "Markdown": 10,
+      "Python": 90
+     },
+     "long_open_issues": 2,
+     "merged_prs": 1,
+     "pr_age_avg": 4.0,
+     "pr_merge_rate": 0.3333333333333333,
+     "repo": "acme/widgets",
+     "risk_score": 0.55,
+     "sprint_id": "sprint_000",
+     "stalled_issues": 2,
+     "total_additions": 100,
+     "total_code_changes": 935,
+     "total_commits": 2,
+     "total_deletions": 20,
+     "total_issues": 3,
+     "total_prs": 3,
+     "type": "sprint_summary",
+     "unique_authors": 4,
+     "unreviewed_prs": 1
+    }
+   }
+  },
+  "flat": [
+   {
+    "content": "Sprint: sprint_000\nRepository: acme/widgets\nPeriod: 2024-01-01T10:00:00+00:00 to 2024-01-14T10:00:00+00:00\nIssues: 3 (closed: 1)\nPRs: 3 (merged: 1)\nCommits: 2\nCode Changes: +100 -20 across 3 files",
+    "id": "sprint_000_summary",
+    "metadata": {
+     "abandoned_prs": 2,
+     "author_participation": 0.5,
+     "avg_pr_size": 311,
+     "closed_issues": 1,
+     "code_changes": 935,
+     "code_concentration": 0.9946524064171123,
+     "commit_frequency": 0.15384615384615385,
+     "date": "2024-01-01T10:00:00+00:00",
+     "days_span": 13,
+     "files_changed": 3,
+     "is_at_risk": true,
+     "issue_age_avg": 2.5,
+     "issue_resolution_rate": 0.3333333333333333,
+     "language_breakdown": {
+      "Markdown": 10,
+      "Python": 90
+     },
+     "long_open_issues": 2,
+     "merged_prs": 1,
+     "pr_age_avg": 4.0,
+     "pr_merge_rate": 0.3333333333333333,
+     "repo": "acme/widgets",
+     "risk_score": 0.55,
+     "sprint_id": "sprint_000",
+     "stalled_issues": 2,
+     "total_additions": 100,
+     "total_code_changes": 935,
+     "total_commits": 2,
+     "total_deletions": 20,
+     "total_issues": 3,
+     "total_prs": 3,
+     "type": "sprint_summary",
+     "unique_authors": 4,
+     "unreviewed_prs": 1
+    }
+   },
+   {
+    "content": "Issue #1: Crash on start\n\nState: open\nLabels: bug\n\nStack trace here",
+    "id": "sprint_000_issue_1",
+    "metadata": {
+     "date": "2024-01-01T10:00:00Z",
+     "issue_number": 1,
+     "labels": [
+      "bug"
+     ],
+     "repo": "acme/widgets",
+     "sprint_id": "sprint_000",
+     "state": "open",
+     "type": "issue"
+    }
+   },
+   {
+    "content": "Issue #2: Docs typo\n\nState: closed\nLabels: none\n\n",
+    "id": "sprint_000_issue_2",
+    "metadata": {
+     "date": "2024-01-03T08:00:00Z",
+     "issue_number": 2,
+     "labels": [],
+     "repo": "acme/widgets",
+     "sprint_id": "sprint_000",
+     "state": "closed",
+     "type": "issue"
+    }
+   },
+   {
+    "content": "Issue #3: Slow query\n\nState: open\nLabels: perf, db\n\np99 is bad",
+    "id": "sprint_000_issue_3",
+    "metadata": {
+     "date": "2024-01-05T12:00:00Z",
+     "issue_number": 3,
+     "labels": [
+      "perf",
+      "db"
+     ],
+     "repo": "acme/widgets",
+     "sprint_id": "sprint_000",
+     "state": "open",
+     "type": "issue"
+    }
+   },
+   {
+    "content": "PR #10: Fix crash\n\nState: closed\nChanges: +120 -30\n\nFixes #1",
+    "id": "sprint_000_pr_10",
+    "metadata": {
+     "additions": 120,
+     "date": "2024-01-02T09:00:00Z",
+     "deletions": 30,
+     "pr_number": 10,
+     "repo": "acme/widgets",
+     "sprint_id": "sprint_000",
+     "state": "closed",
+     "type": "pr"
+    }
+   },
+   {
+    "content": "PR #11: Abandoned refactor\n\nState: closed\nChanges: +400 -380\n\nNone",
+    "id": "sprint_000_pr_11",
+    "metadata": {
+     "additions": 400,
+     "date": "2024-01-06T09:00:00Z",
+     "deletions": 380,
+     "pr_number": 11,
+     "repo": "acme/widgets",
+     "sprint_id": "sprint_000",
+     "state": "closed",
+     "type": "pr"
+    }
+   },
+   {
+    "content": "PR #12: WIP\n\nState: open\nChanges: +5 -0\n\ndraft",
+    "id": "sprint_000_pr_12",
+    "metadata": {
+     "additions": 5,
+     "date": "2024-01-07T09:00:00Z",
+     "deletions": 0,
+     "pr_number": 12,
+     "repo": "acme/widgets",
+     "sprint_id": "sprint_000",
+     "state": "open",
+     "type": "pr"
+    }
+   },
+   {
+    "content": "Commit aaaaaaa1111 by alice\n\nfix: crash on start\n\nCode Changes: +100 -20 across 3 files\nFiles:\n- app.py [modified] (+90 -20)\n- README.md [modified] (+10 -0)",
+    "id": "sprint_000_commit_aaaaaaa1111",
+    "metadata": {
+     "author": "alice",
+     "date": "2024-01-02T11:00:00Z",
+     "file_diffs": [
+      {
+       "additions": 90,
+       "deletions": 20,
+       "filename": "app.py",
+       "status": "modified"
+      },
+      {
+       "additions": 10,
+       "filename": "README.md"
+      }
+     ],
+     "files_changed": 3,
+     "has_diff": true,
+     "repo": "acme/widgets",
+     "sha": "aaaaaaa1111",
+     "sprint_id": "sprint_000",
+     "total_additions": 100,
+     "total_deletions": 20,
+     "type": "commit"
+    }
+   },
+   {
+    "content": "Commit bbbbbbb2222 by bob\n\nchore: bump deps\n\nCode Changes: +0 -0 across 0 files\nFiles:\n- none",
+    "id": "sprint_000_commit_bbbbbbb2222",
+    "metadata": {
+     "author": "bob",
+     "date": "2024-01-08T11:00:00Z",
+     "file_diffs": [],
+     "files_changed": 0,
+     "has_diff": false,
+     "repo": "acme/widgets",
+     "sha": "bbbbbbb2222",
+     "sprint_id": "sprint_000",
+     "total_additions": 0,
+     "total_deletions": 0,
+     "type": "commit"
+    }
+   }
+  ]
+ },
+ {
+  "by_sprint": {
+   "commits": [
+    {
+     "content": "Commit ccccccc3333 by https://x\n\nfeat: dark mode\n\nCode Changes: +40 -5 across 2 files\nFiles:\n- none",
+     "id": "sprint_001_commit_ccccccc3333",
+     "metadata": {
+      "author": "https://x",
+      "date": "2024-01-21T11:00:00Z",
+      "file_diffs": [],
+      "files_changed": 2,
+      "has_diff": true,
+      "repo": "acme/widgets",
+      "sha": "ccccccc3333",
+      "sprint_id": "sprint_001",
+      "total_additions": 40,
+      "total_deletions": 5,
+      "type": "commit"
+     }
+    }
+   ],
+   "end_date": "2024-02-02T12:00:00+00:00",
+   "issues": [
+    {
+     "content": "Issue #4: Feature request\n\nState: open\nLabels: feature\n\nAdd dark mode",
+     "id": "sprint_001_issue_4",
+     "metadata": {
+      "date": "2024-01-20T12:00:00Z",
+      "issue_number": 4,
+      "labels": [
+       "feature"
+      ],
+      "repo": "acme/widgets",
+      "sprint_id": "sprint_001",
+      "state": "open",
+      "type": "issue"
+     }
+    }
+   ],
+   "prs": [
+    {
+     "content": "PR #13: Merged via state\n\nState: merged\nChanges: +50 -10\n\nok",
+     "id": "sprint_001_pr_13",
+     "metadata": {
+      "additions": 50,
+      "date": "2024-01-22T09:00:00Z",
+      "deletions": 10,
+      "pr_number": 13,
+      "repo": "acme/widgets",
+      "sprint_id": "sprint_001",
+      "state": "merged",
+      "type": "pr"
+     }
+    }
+   ],
+   "repo": "acme/widgets",
+   "sprint_id": "sprint_001",
+   "start_date": "2024-01-20T12:00:00+00:00",
+   "summary": {
+    "content": "Sprint: sprint_001\nRepository: acme/widgets\nPeriod: 2024-01-20T12:00:00+00:00 to 2024-02-02T12:00:00+00:00\nIssues: 1 (closed: 0)\nPRs: 1 (merged: 1)\nCommits: 1\nCode Changes: +40 -5 across 2 files",
+    "id": "sprint_001_summary",
+    "metadata": {
+     "abandoned_prs": 0,
+     "author_participation": 0.6666666666666666,
+     "avg_pr_size": 60,
+     "closed_issues": 0,
+     "code_changes": 60,
+     "code_concentration": 1.0,
+     "commit_frequency": 0.07692307692307693,
+     "date": "2024-01-20T12:00:00+00:00",
+     "days_span": 13,
+     "files_changed": 2,
+     "is_at_risk": false,
+     "issue_age_avg": 9.0,
+     "issue_resolution_rate": 0.0,
+     "language_breakdown": {
+      "CSS": 15,
+      "Python": 30
+     },
+     "long_open_issues": 1,
+     "merged_prs": 1,
+     "pr_age_avg": 3.0,
+     "pr_merge_rate": 1.0,
+     "repo": "acme/widgets",
+     "risk_score": 0.2,
+     "sprint_id": "sprint_001",
+     "stalled_issues": 1,
+     "total_additions": 40,
+     "total_code_changes": 60,
+     "total_commits": 1,
+     "total_deletions": 5,
+     "total_issues": 1,
+     "total_prs": 1,
+     "type": "sprint_summary",
+     "unique_authors": 2,
+     "unreviewed_prs": 0
+    }
+   }
+  },
+  "flat": [
+   {
+    "content": "Sprint: sprint_001\nRepository: acme/widgets\nPeriod: 2024-01-20T12:00:00+00:00 to 2024-02-02T12:00:00+00:00\nIssues: 1 (closed: 0)\nPRs: 1 (merged: 1)\nCommits: 1\nCode Changes: +40 -5 across 2 files",
+    "id": "sprint_001_summary",
+    "metadata": {
+     "abandoned_prs": 0,
+     "author_participation": 0.6666666666666666,
+     "avg_pr_size": 60,
+     "closed_issues": 0,
+     "code_changes": 60,
+     "code_concentration": 1.0,
+     "commit_frequency": 0.07692307692307693,
+     "date": "2024-01-20T12:00:00+00:00",
+     "days_span": 13,
+     "files_changed": 2,
+     "is_at_risk": false,
+     "issue_age_avg": 9.0,
+     "issue_resolution_rate": 0.0,
+     "language_breakdown": {
+      "CSS": 15,
+      "Python": 30
+     },
+     "long_open_issues": 1,
+     "merged_prs": 1,
+     "pr_age_avg": 3.0,
+     "pr_merge_rate": 1.0,
+     "repo": "acme/widgets",
+     "risk_score": 0.2,
+     "sprint_id": "sprint_001",
+     "stalled_issues": 1,
+     "total_additions": 40,
+     "total_code_changes": 60,
+     "total_commits": 1,
+     "total_deletions": 5,
+     "total_issues": 1,
+     "total_prs": 1,
+     "type": "sprint_summary",
+     "unique_authors": 2,
+     "unreviewed_prs": 0
+    }
+   },
+   {
+    "content": "Issue #4: Feature request\n\nState: open\nLabels: feature\n\nAdd dark mode",
+    "id": "sprint_001_issue_4",
+    "metadata": {
+     "date": "2024-01-20T12:00:00Z",
+     "issue_number": 4,
+     "labels": [
+      "feature"
+     ],
+     "repo": "acme/widgets",
+     "sprint_id": "sprint_001",
+     "state": "open",
+     "type": "issue"
+    }
+   },
+   {
+    "content": "PR #13: Merged via state\n\nState: merged\nChanges: +50 -10\n\nok",
+    "id": "sprint_001_pr_13",
+    "metadata": {
+     "additions": 50,
+     "date": "2024-01-22T09:00:00Z",
+     "deletions": 10,
+     "pr_number": 13,
+     "repo": "acme/widgets",
+     "sprint_id": "sprint_001",
+     "state": "merged",
+     "type": "pr"
+    }
+   },
+   {
+    "content": "Commit ccccccc3333 by https://x\n\nfeat: dark mode\n\nCode Changes: +40 -5 across 2 files\nFiles:\n- none",
+    "id": "sprint_001_commit_ccccccc3333",
+    "metadata": {
+     "author": "https://x",
+     "date": "2024-01-21T11:00:00Z",
+     "file_diffs": [],
+     "files_changed": 2,
+     "has_diff": true,
+     "repo": "acme/widgets",
+     "sha": "ccccccc3333",
+     "sprint_id": "sprint_001",
+     "total_additions": 40,
+     "total_deletions": 5,
+     "type": "commit"
+    }
+   }
+  ]
+ }
+]

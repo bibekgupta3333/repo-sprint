@@ -1,0 +1,287 @@
+{
+ "calls": [
+  [
+   "upsert",
+   {
+    "n": 9
+   }
+  ],
+  [
+   "upsert",
+   {
+    "n": 4
+   }
+  ],
+  [
+   "upsert",
+   {
+    "n": 1
+   }
+  ]
+ ],
+ "upserted": [
+  {
+   "content": "Sprint sprint_000 for acme/widgets\nPeriod: 2024-01-01T10:00:00+00:00 to 2024-01-14T10:00:00+00:00\nDuration: 13 days\n\nActivity:\n  Issues: 3 total, 1 closed (resolution rate: 33.33%)\n  PRs: 3 total, 1 merged (merge rate: 33.33%)\n  Commits: 2 (frequency: 0.15/day)\n\nCode:\n  Changes: +100 -20 across 3 files\n  Avg PR size: 311 lines, concentration: 0.99\n\nRisk indicators:\n  Stalled issues: 2, Unreviewed PRs: 1\n  Abandoned PRs: 2, Long-open issues: 2\n\nTeam:\n  Unique authors: 4, participation: 0.50\n\nRisk score: 0.55, at-risk: True\nRisk factors: low_issue_resolution, low_pr_merge_rate, long_open_issues",
+   "id": "acme_widgets_sprint_000_summary",
+   "metadata": {
+    "closed_issues": 1,
+    "commit_frequency": 0.15384615384615385,
+    "end_date": "2024-01-14T10:00:00+00:00",
+    "is_at_risk": true,
+    "issue_resolution_rate": 0.3333333333333333,
+    "merged_prs": 1,
+    "owner": "acme",
+    "pr_merge_rate": 0.3333333333333333,
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "risk_score": 0.55,
+    "sprint_id": "sprint_000",
+    "stalled_issues": 2,
+    "start_date": "2024-01-01T10:00:00+00:00",
+    "total_commits": 2,
+    "total_issues": 3,
+    "total_prs": 3,
+    "type": "sprint_summary",
+    "unique_authors": 4,
+    "unreviewed_prs": 1
+   }
+  },
+  {
+   "content": "Issue #1: Crash on start\nRepository: acme/widgets\nSprint: sprint_000\nState: open\nLabels: bug\nURL: https://github.com/acme/widgets/issues/1\n\nStack trace here",
+   "id": "acme_widgets_sprint_000_issue_1",
+   "metadata": {
+    "date": "2024-01-01T10:00:00Z",
+    "labels": "[\"bug\"]",
+    "number": 1,
+    "owner": "acme",
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "sprint_id": "sprint_000",
+    "state": "open",
+    "type": "issue",
+    "url": "https://github.com/acme/widgets/issues/1"
+   }
+  },
+  {
+   "content": "Issue #2: Docs typo\nRepository: acme/widgets\nSprint: sprint_000\nState: closed\nLabels: none\nURL: https://github.com/acme/widgets/issues/2",
+   "id": "acme_widgets_sprint_000_issue_2",
+   "metadata": {
+    "date": "2024-01-03T08:00:00Z",
+    "labels": "[]",
+    "number": 2,
+    "owner": "acme",
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "sprint_id": "sprint_000",
+    "state": "closed",
+    "type": "issue",
+    "url": "https://github.com/acme/widgets/issues/2"
+   }
+  },
+  {
+   "content": "Issue #3: Slow query\nRepository: acme/widgets\nSprint: sprint_000\nState: open\nLabels: perf, db\nURL: https://github.com/acme/widgets/issues/3\n\np99 is bad",
+   "id": "acme_widgets_sprint_000_issue_3",
+   "metadata": {
+    "date": "2024-01-05T12:00:00Z",
+    "labels": "[\"perf\", \"db\"]",
+    "number": 3,
+    "owner": "acme",
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "sprint_id": "sprint_000",
+    "state": "open",
+    "type": "issue",
+    "url": "https://github.com/acme/widgets/issues/3"
+   }
+  },
+  {
+   "content": "PR #10: Fix crash\nRepository: acme/widgets\nSprint: sprint_000\nState: closed\nChanges: +120 -30\nURL: https://github.com/acme/widgets/pull/10\n\nFixes #1",
+   "id": "acme_widgets_sprint_000_pr_10",
+   "metadata": {
+    "additions": 120,
+    "date": "2024-01-02T09:00:00Z",
+    "deletions": 30,
+    "number": 10,
+    "owner": "acme",
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "sprint_id": "sprint_000",
+    "state": "closed",
+    "type": "pr",
+    "url": "https://github.com/acme/widgets/pull/10"
+   }
+  },
+  {
+   "content": "PR #11: Abandoned refactor\nRepository: acme/widgets\nSprint: sprint_000\nState: closed\nChanges: +400 -380\nURL: https://github.com/acme/widgets/pull/11",
+   "id": "acme_widgets_sprint_000_pr_11",
+   "metadata": {
+    "additions": 400,
+    "date": "2024-01-06T09:00:00Z",
+    "deletions": 380,
+    "number": 11,
+    "owner": "acme",
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "sprint_id": "sprint_000",
+    "state": "closed",
+    "type": "pr",
+    "url": "https://github.com/acme/widgets/pull/11"
+   }
+  },
+  {
+   "content": "PR #12: WIP\nRepository: acme/widgets\nSprint: sprint_000\nState: open\nChanges: +5 -0\nURL: https://github.com/acme/widgets/pull/12\n\ndraft",
+   "id": "acme_widgets_sprint_000_pr_12",
+   "metadata": {
+    "additions": 5,
+    "date": "2024-01-07T09:00:00Z",
+    "deletions": 0,
+    "number": 12,
+    "owner": "acme",
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "sprint_id": "sprint_000",
+    "state": "open",
+    "type": "pr",
+    "url": "https://github.com/acme/widgets/pull/12"
+   }
+  },
+  {
+   "content": "Commit aaaaaaa1111 by alice\nRepository: acme/widgets\nSprint: sprint_000\nURL: https://github.com/acme/widgets/commit/aaaaaaa1111\n\nfix: crash on start\n\nCode changes: +100 -20 across 3 files\nFiles:\n  - app.py [modified] (+90 -20)\n  - README.md [modified] (+10 -0)",
+   "id": "acme_widgets_sprint_000_commit_aaaaaaa1111",
+   "metadata": {
+    "additions": 100,
+    "author": "alice",
+    "date": "2024-01-02T11:00:00Z",
+    "deletions": 20,
+    "files_changed": 3,
+    "owner": "acme",
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "sha": "aaaaaaa1111",
+    "sha_full": "aaaaaaa1111",
+    "sprint_id": "sprint_000",
+    "type": "commit",
+    "url": "https://github.com/acme/widgets/commit/aaaaaaa1111"
+   }
+  },
+  {
+   "content": "Commit bbbbbbb2222 by bob\nRepository: acme/widgets\nSprint: sprint_000\nURL: https://github.com/acme/widgets/commit/bbbbbbb2222\n\nchore: bump deps\n\nCode changes: +0 -0 across 0 files\nFiles:\n  - none",
+   "id": "acme_widgets_sprint_000_commit_bbbbbbb2222",
+   "metadata": {
+    "additions": 0,
+    "author": "bob",
+    "date": "2024-01-08T11:00:00Z",
+    "deletions": 0,
+    "files_changed": 0,
+    "owner": "acme",
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "sha": "bbbbbbb2222",
+    "sha_full": "bbbbbbb2222",
+    "sprint_id": "sprint_000",
+    "type": "commit",
+    "url": "https://github.com/acme/widgets/commit/bbbbbbb2222"
+   }
+  },
+  {
+   "content": "Sprint sprint_001 for acme/widgets\nPeriod: 2024-01-20T12:00:00+00:00 to 2024-02-02T12:00:00+00:00\nDuration: 13 days\n\nActivity:\n  Issues: 1 total, 0 closed (resolution rate: 0.00%)\n  PRs: 1 total, 1 merged (merge rate: 100.00%)\n  Commits: 1 (frequency: 0.08/day)\n\nCode:\n  Changes: +40 -5 across 2 files\n  Avg PR size: 60 lines, concentration: 1.00\n\nRisk indicators:\n  Stalled issues: 1, Unreviewed PRs: 0\n  Abandoned PRs: 0, Long-open issues: 1\n\nTeam:\n  Unique authors: 2, participation: 0.67\n\nRisk score: 0.20, at-risk: False\nRisk factors: low_issue_resolution",
+   "id": "acme_widgets_sprint_001_summary",
+   "metadata": {
+    "closed_issues": 0,
+    "commit_frequency": 0.07692307692307693,
+    "end_date": "2024-02-02T12:00:00+00:00",
+    "is_at_risk": false,
+    "issue_resolution_rate": 0.0,
+    "merged_prs": 1,
+    "owner": "acme",
+    "pr_merge_rate": 1.0,
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "risk_score": 0.2,
+    "sprint_id": "sprint_001",
+    "stalled_issues": 1,
+    "start_date": "2024-01-20T12:00:00+00:00",
+    "total_commits": 1,
+    "total_issues": 1,
+    "total_prs": 1,
+    "type": "sprint_summary",
+    "unique_authors": 2,
+    "unreviewed_prs": 0
+   }
+  },
+  {
+   "content": "Issue #4: Feature request\nRepository: acme/widgets\nSprint: sprint_001\nState: open\nLabels: feature\nURL: https://github.com/acme/widgets/issues/4\n\nAdd dark mode",
+   "id": "acme_widgets_sprint_001_issue_4",
+   "metadata": {
+    "date": "2024-01-20T12:00:00Z",
+    "labels": "[\"feature\"]",
+    "number": 4,
+    "owner": "acme",
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "sprint_id": "sprint_001",
+    "state": "open",
+    "type": "issue",
+    "url": "https://github.com/acme/widgets/issues/4"
+   }
+  },
+  {
+   "content": "PR #13: Merged via state\nRepository: acme/widgets\nSprint: sprint_001\nState: merged\nChanges: +50 -10\nURL: https://github.com/acme/widgets/pull/13\n\nok",
+   "id": "acme_widgets_sprint_001_pr_13",
+   "metadata": {
+    "additions": 50,
+    "date": "2024-01-22T09:00:00Z",
+    "deletions": 10,
+    "number": 13,
+    "owner": "acme",
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "sprint_id": "sprint_001",
+    "state": "merged",
+    "type": "pr",
+    "url": "https://github.com/acme/widgets/pull/13"
+   }
+  },
+  {
+   "content": "Commit ccccccc3333 by https://x\nRepository: acme/widgets\nSprint: sprint_001\nURL: https://github.com/acme/widgets/commit/ccccccc3333\n\nfeat: dark mode\n\nCode changes: +40 -5 across 2 files\nFiles:\n  - none",
+   "id": "acme_widgets_sprint_001_commit_ccccccc3333",
+   "metadata": {
+    "additions": 40,
+    "author": "https://x",
+    "date": "2024-01-21T11:00:00Z",
+    "deletions": 5,
+    "files_changed": 2,
+    "owner": "acme",
+    "repo": "widgets",
+    "repo_full": "acme/widgets",
+    "sha": "ccccccc3333",
+    "sha_full": "ccccccc3333",
+    "sprint_id": "sprint_001",
+    "type": "commit",
+    "url": "https://github.com/acme/widgets/commit/ccccccc3333"
+   }
+  },
+  {
+   "content": "Synthetic sprint synthetic_00000 (unknown pattern)\nRepository: synthetic/repo\n\nMetrics:\n  Duration: 0 days\n  Issues: 0 total, 0 closed\n  PRs: 0 total, 0 merged\n  Commits: 0\n  Resolution rate: 0.00%\n  Merge rate: 0.00%\n  Code changes: +0 -0\n  Stalled issues: 0, Unreviewed PRs: 0\n  Unique authors: 0, participation: 0.00\n\nRisk score: 0.00, at-risk: False",
+   "id": "synthetic_synthetic_00000_summary",
+   "metadata": {
+    "is_at_risk": false,
+    "is_synthetic": true,
+    "issue_resolution_rate": 0.0,
+    "owner": "synthetic",
+    "persona": "",
+    "pr_merge_rate": 0.0,
+    "repo": "repo",
+    "repo_full": "synthetic/repo",
+    "risk_score": 0.0,
+    "sprint_id": "synthetic_00000",
+    "stalled_issues": 0,
+    "total_commits": 0,
+    "total_issues": 0,
+    "total_prs": 0,
+    "type": "sprint_summary",
+    "unique_authors": 0
+   }
+  }
+ ]
+}

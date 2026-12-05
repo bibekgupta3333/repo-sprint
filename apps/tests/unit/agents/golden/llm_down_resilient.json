@@ -1,0 +1,321 @@
+{
+  "llm_calls": [
+    {
+      "prompt": "Analyze this sprint and predict completion probability.\n\n**Current Metrics:**\n{\n  \"temporal\": {\n    \"days_span\": 14.0,\n    \"issue_age_avg\": 0.0,\n    \"pr_age_avg\": 0.0\n  },\n  \"activity\": {\n    \"total_issues\": 3.0,\n    \"total_prs\": 0.0,\n    \"total_commits\": 0.0,\n    \"closed_issues\": 1.0,\n    \"merged_prs\": 0.0,\n    \"issue_resolution_rate\": 0.3333333333333333,\n    \"pr_merge_rate\": 0.4,\n    \"commit_frequency\": 1.5,\n    \"code_changes\": 0.0\n  },\n  \"code\": {\n    \"total_code_changes\": 0.0,\n    \"avg_pr_size\": 0.0,\n    \"code_concentration\": 0.75,\n    \"total_additions\": 0.0,\n    \"total_deletions\": 0.0,\n    \"files_changed\": 0.0\n  },\n  \"risk\": {\n    \"stalled_issues\": 0.0,\n    \"unreviewed_prs\": 0.0,\n    \"abandoned_prs\": 0.0,\n    \"long_open_issues\": 0.0\n  },\n  \"team\": {\n    \"unique_authors\": 0.0,\n    \"author_participation\": 0.2\n  }\n}\n\n**Similar Historical Sprints (RAG Context):**\nSprint sprint_007 (acme/widgets) \u2014 risk: 0.61, at-risk: True\nSprint 7 summary: 4 open issues, 2 stalled PRs.\n---\nSprint sprint_003 (acme/gadgets) \u2014 risk: 0.20, at-risk: False\nSprint 3 summary: smooth delivery.\n---\nEvidence URLs: https://github.com/acme/widgets/issues/7\n\nCite specific GitHub issues, PRs, or commits (by URL or number) when explaining your reasoning.\nYour reasoning must include:\n1) What historical patterns match the current sprint,\n2) Which signals drive the probability up/down,\n3) What would most improve the forecast.\n\nProvide JSON response with:\n{\n  \"completion_probability\": <0-100>,\n  \"health_status\": \"on_track|at_risk|critical\",\n  \"confidence_score\": <0-1>,\n    \"reasoning\": \"<detailed explanation citing evidence from similar sprints and metrics>\"\n}\n",
+      "system_prompt": "You are an LLM Reasoning Agent for sprint completion prediction.\nAnalyze sprint metrics, similar historical sprints (RAG context), and risk indicators.\nProvide structured JSON output with completion probability, health status, and analysis.\nBase all predictions on concrete evidence from the data."
+    },
+    {
+      "prompt": "Identify risks in this sprint based on metrics:\n\n**Metrics:**\n{\n  \"temporal\": {\n    \"days_span\": 14.0,\n    \"issue_age_avg\": 0.0,\n    \"pr_age_avg\": 0.0\n  },\n  \"activity\": {\n    \"total_issues\": 3.0,\n    \"total_prs\": 0.0,\n    \"total_commits\": 0.0,\n    \"closed_issues\": 1.0,\n    \"merged_prs\": 0.0,\n    \"issue_resolution_rate\": 0.3333333333333333,\n    \"pr_merge_rate\": 0.4,\n    \"commit_frequency\": 1.5,\n    \"code_changes\": 0.0\n  },\n  \"code\": {\n    \"total_code_changes\": 0.0,\n    \"avg_pr_size\": 0.0,\n    \"code_concentration\": 0.75,\n    \"total_additions\": 0.0,\n    \"total_deletions\": 0.0,\n    \"files_changed\": 0.0\n  },\n  \"risk\": {\n    \"stalled_issues\": 0.0,\n    \"unreviewed_prs\": 0.0,\n    \"abandoned_prs\": 0.0,\n    \"long_open_issues\": 0.0\n  },\n  \"team\": {\n    \"unique_authors\": 0.0,\n    \"author_participation\": 0.2\n  },\n  \"language\": {\n    \"Python\": 3\n  }\n}\n\nReturn JSON array of risks:\n[\n  {\n    \"risk_type\": \"<type>\",\n    \"severity\": <0-1>,\n    \"description\": \"<details>\",\n    \"affected_issues\": [<issue_numbers>]\n  }\n]\n\nRules:\n- \"affected_issues\" must be an array of integers only.\n- If no issue numbers are known, return an empty array [].\n- Return only valid JSON. No markdown code blocks.\n",
+      "system_prompt": null
+    },
+    {
+      "prompt": "Generate interventions for these sprint risks.\n\n**Identified Risks:**\n[]\n\n**Successful Precedents:**\nSprint sprint_007 \u2014 risk: 0.61, at-risk: True, similarity: 0.82\nContext: Sprint 7 summary: 4 open issues, 2 stalled PRs.\nSprint sprint_003 \u2014 risk: 0.20, at-risk: False, similarity: 0.55\nContext: Sprint 3 summary: smooth delivery.\nEvidence URLs: https://github.com/acme/widgets/issues/7\nCurrent analysis snapshot: {\"completion_probability\": 50.0, \"confidence_score\": 0.5, \"health_status\": \"at_risk\", \"health_score\": 48.07, \"delivery_score\": 36.67, \"momentum_score\": 50.0, \"quality_score\": 25.0, \"collaboration_score\": 60.0, \"dependency_risk_score\": 0.0, \"key_signals\": [\"Issue closure rate is below 50%\", \"PR merge rate indicates review bottlenecks\", \"Code changes are highly concentrated in few PRs\"]}\n\nIMPORTANT: Each recommendation MUST include an \"evidence_source\" field that cites\na specific GitHub issue, PR, commit URL, or historical sprint ID as evidence for why\nthis intervention is recommended. If no specific URL is available, cite the similar\nsprint ID (e.g., \"Based on sprint_003 which had similar risk patterns\").\n\nGenerate 4-7 recommendations and prioritize by expected impact.\nEach recommendation description should explain why the intervention is needed now,\nwhat risk it addresses, and what success signal to watch after execution.\n\nReturn JSON array of recommendations:\n[\n  {\n    \"title\": \"<action>\",\n        \"description\": \"<detailed rationale and why-now context>\",\n    \"priority\": \"high|medium|low\",\n        \"expected_impact\": \"<what improves and expected KPI shift>\",\n        \"action\": \"<specific next steps with ownership/timeline hints>\",\n    \"evidence_source\": \"<GitHub URL or sprint reference>\"\n  }\n]\n\nReturn only valid JSON. No markdown code blocks.\n",
+      "system_prompt": null
+    }
+  ],
+  "state": {
+    "analysis_source": "error",
+    "cache_hits": 0,
+    "cache_misses": 1,
+    "comments": [],
+    "commits": [
+      {
+        "message": "wip",
+        "sha": "abc"
+      }
+    ],
+    "current_agent": "explainer",
+    "dependency_graph": {
+      "dependency_chains": {},
+      "edges": [],
+      "import_graph": {
+        "acme/widgets": []
+      },
+      "issue_references": {
+        "acme/widgets": []
+      },
+      "nodes": [
+        "acme/widgets"
+      ],
+      "risk_propagation": {
+        "acme/widgets": 0.0
+      }
+    },
+    "errors": [
+      "LLM reasoning failed: Ollama API error: connection refused",
+      "Risk assessment failed: Ollama API error: connection refused",
+      "Recommendation generation failed: Ollama API error: connection refused"
+    ],
+    "eval_mode": "resilient",
+    "evidence_citations": [
+      "https://github.com/acme/widgets/issues/7",
+      "https://github.com/acme/widgets/issues/1",
+      "https://github.com/acme/widgets/pull/2",
+      "https://github.com/acme/widgets/commit/abc",
+      "https://github.com/acme/gadgets/issues/1",
+      "https://github.com/acme/gadgets/pull/2",
+      "https://github.com/acme/gadgets/commit/abc"
+    ],
+    "execution_logs": [
+      "[router] Initialized orchestration at <TS>",
+      "[router] Processing 1 repositories",
+      "[data_collector] Collected 3 issues, 1 PRs, 1 commits",
+      "[dependency_graph] Analyzed 1 repos, found 0 dependencies",
+      "[feature_engineer] Extracted 25 features",
+      "[synthetic_data_generator] Generated 3 synthetic sprints, validated 0/0 metrics (realism: 0.0%)",
+      "[embedding_agent] RAG retrieval: 2 similar sprints, 1 evidence citations",
+      "[sprint_analyzer] Multi-modal sprint intelligence computed",
+      "[lora_training_orchestrator] Tracked 1 projects, triggered training: False",
+      "[explainer] Narrative explanation generated"
+    ],
+    "feature_vector": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.3333333333333333,
+      0.4,
+      1.0,
+      1.5,
+      3.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.75,
+      3.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.2,
+      0.0,
+      0.0,
+      14.0
+    ],
+    "features": {
+      "activity": {
+        "closed_issues": 1.0,
+        "code_changes": 0.0,
+        "commit_frequency": 1.5,
+        "issue_resolution_rate": 0.3333333333333333,
+        "merged_prs": 0.0,
+        "pr_merge_rate": 0.4,
+        "total_commits": 0.0,
+        "total_issues": 3.0,
+        "total_prs": 0.0
+      },
+      "code": {
+        "avg_pr_size": 0.0,
+        "code_concentration": 0.75,
+        "files_changed": 0.0,
+        "total_additions": 0.0,
+        "total_code_changes": 0.0,
+        "total_deletions": 0.0
+      },
+      "language": {
+        "Python": 3
+      },
+      "risk": {
+        "abandoned_prs": 0.0,
+        "long_open_issues": 0.0,
+        "stalled_issues": 0.0,
+        "unreviewed_prs": 0.0
+      },
+      "team": {
+        "author_participation": 0.2,
+        "unique_authors": 0.0
+      },
+      "temporal": {
+        "days_span": 14.0,
+        "issue_age_avg": 0.0,
+        "pr_age_avg": 0.0
+      }
+    },
+    "github_issues": [
+      {
+        "body": "see acme/gadgets#9",
+        "created_at": null,
+        "labels": [],
+        "number": 1,
+        "state": "closed",
+        "title": "Fix login",
+        "updated_at": null
+      },
+      {
+        "body": null,
+        "created_at": null,
+        "labels": [
+          "ui"
+        ],
+        "number": 2,
+        "state": "open",
+        "title": "Dark mode",
+        "updated_at": null
+      },
+      {
+        "body": "perf",
+        "created_at": null,
+        "labels": [],
+        "number": 3,
+        "state": "open",
+        "title": "Slow query",
+        "updated_at": null
+      }
+    ],
+    "github_prs": [
+      {
+        "number": 10,
+        "state": "open"
+      }
+    ],
+    "identified_risks": [],
+    "llm_reasoning_explanation": null,
+    "lora_adapters_active": [],
+    "lora_metrics": {},
+    "lora_performance_tracker": {
+      "acme/widgets": {
+        "baseline_f1": 0.5,
+        "current_f1": 0.5,
+        "drift_detected": false,
+        "drift_magnitude": 0.0,
+        "last_updated": "<TS>",
+        "num_observations": 1,
+        "project_id": "acme/widgets"
+      }
+    },
+    "lora_training_triggered": false,
+    "milestone_data": {
+      "created_at": "<TS>",
+      "due_on": "<TS>"
+    },
+    "narrative_explanation": "# Sprint Intelligence Report\n\n## Executive Summary\n- **Completion Probability**: 50%\n- **Sprint Health**: At_Risk\n- **Model Confidence**: 0.50\n- **Composite Health Score**: 48.1/100\n- **Cross-Repo Dependency Risk**: 0.0/100\n- **Key Signals**:\n  - Issue closure rate is below 50%\n  - PR merge rate indicates review bottlenecks\n  - Code changes are highly concentrated in few PRs\n\n## Historical Pattern Match (RAG)\nForecast grounded in **2** similar historical sprint cases. Top matches and risk posture:\n\n- **sprint_007** (acme/widgets) \u2014 similarity: 0.82, risk score: 0.61, at-risk: True\n- **sprint_003** (acme/gadgets) \u2014 similarity: 0.55, risk score: 0.20, at-risk: False\n\n## Citations\n- https://github.com/acme/widgets/issues/7\n- https://github.com/acme/widgets/issues/1\n- https://github.com/acme/widgets/pull/2\n- https://github.com/acme/widgets/commit/abc\n- https://github.com/acme/gadgets/issues/1\n- https://github.com/acme/gadgets/pull/2\n- https://github.com/acme/gadgets/commit/abc\n",
+    "next_agent": null,
+    "processed_data": [],
+    "rag_context": {
+      "evidence_citations": [
+        "https://github.com/acme/widgets/issues/7"
+      ],
+      "intervention_history": [],
+      "similar_sprints": [
+        {
+          "content": "Sprint 7 summary: 4 open issues, 2 stalled PRs.",
+          "is_at_risk": true,
+          "repo": "acme/widgets",
+          "risk_score": 0.61,
+          "similarity": 0.82,
+          "sprint_id": "sprint_007"
+        },
+        {
+          "content": "Sprint 3 summary: smooth delivery.",
+          "is_at_risk": false,
+          "repo": "acme/gadgets",
+          "risk_score": 0.2,
+          "similarity": 0.55,
+          "sprint_id": "sprint_003"
+        }
+      ]
+    },
+    "recommendation_source": "error",
+    "recommendations": [],
+    "repositories": [
+      "acme/widgets"
+    ],
+    "repository_url": "",
+    "risk_source": "error",
+    "risk_summary": null,
+    "run_metrics": {
+      "citation_quality": {
+        "non_empty_citations": 7,
+        "score": 1.0,
+        "total_citations": 7
+      },
+      "counts": {
+        "errors": 3,
+        "execution_logs": 10,
+        "recommendations": 0,
+        "risks": 0
+      },
+      "f1_method": "per_sprint_delivery_f1",
+      "f1_score": 0.3636,
+      "f1_warnings": [],
+      "fallback_rate": 0.0,
+      "parse_success_rate": 0.0,
+      "source_breakdown": {
+        "analysis": "error",
+        "recommendation": "error",
+        "risk": "error"
+      }
+    },
+    "should_continue": true,
+    "similar_sprint_ids": [
+      "sprint_007",
+      "sprint_003"
+    ],
+    "sprint_analysis": {
+      "collaboration_score": 60.0,
+      "completion_probability": 50.0,
+      "confidence_score": 0.5,
+      "delivery_score": 36.67,
+      "dependency_risk_score": 0.0,
+      "health_score": 48.07,
+      "health_status": "at_risk",
+      "key_signals": [
+        "Issue closure rate is below 50%",
+        "PR merge rate indicates review bottlenecks",
+        "Code changes are highly concentrated in few PRs"
+      ],
+      "momentum_score": 50.0,
+      "quality_score": 25.0
+    },
+    "sprint_id": "sprint_042",
+    "sprint_metrics": null,
+    "synthetic_embedded_count": 0,
+    "synthetic_sprints": [
+      {
+        "metrics": {
+          "issue_resolution_rate": 0.0,
+          "pr_merge_rate": 0.5
+        },
+        "risk_label": {
+          "is_at_risk": true
+        },
+        "sprint_id": "syn_0"
+      },
+      {
+        "metrics": {
+          "issue_resolution_rate": 0.1,
+          "pr_merge_rate": 0.5
+        },
+        "risk_label": {
+          "is_at_risk": false
+        },
+        "sprint_id": "syn_1"
+      },
+      {
+        "metrics": {
+          "issue_resolution_rate": 0.2,
+          "pr_merge_rate": 0.5
+        },
+        "risk_label": {
+          "is_at_risk": true
+        },
+        "sprint_id": "syn_2"
+      }
+    ],
+    "synthetic_validation": {
+      "count_generated": 3,
+      "realism_score": 0.0,
+      "validation_results": [],
+      "validation_threshold": 0.05
+    },
+    "vector_embeddings": {
+      "rag_context_text": [
+        25.0
+      ]
+    },
+    "workflow_complete": true
+  }
+}

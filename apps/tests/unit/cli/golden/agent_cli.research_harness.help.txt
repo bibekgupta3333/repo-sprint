@@ -1,0 +1,10 @@
+usage: agent_cli.py [-h] [-o OUTPUT] [--claim-output CLAIM_OUTPUT]
+
+Run objective-level research harness
+
+options:
+  -h, --help            show this help message and exit
+  -o OUTPUT, --output OUTPUT
+                        Output path for harness artifact JSON
+  --claim-output CLAIM_OUTPUT
+                        Output path for strict-only claim report JSON

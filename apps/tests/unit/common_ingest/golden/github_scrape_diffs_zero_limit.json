@@ -1,0 +1,459 @@
+{
+  "data": {
+    "owner": "o",
+    "name": "r",
+    "url": "https://github.com/o/r",
+    "stars": 7,
+    "forks": 3,
+    "language": "Python",
+    "description": "A repo",
+    "issues": [
+      {
+        "number": 1,
+        "title": "Item 1",
+        "body": "Body of 1",
+        "state": "closed",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T01:00:00Z",
+        "labels": [],
+        "related_prs": [
+          4
+        ]
+      },
+      {
+        "number": 2,
+        "title": "Item 2",
+        "body": "Body of 2",
+        "state": "open",
+        "created_at": "2026-01-02T00:00:00Z",
+        "updated_at": "2026-01-02T01:00:00Z",
+        "labels": [],
+        "related_prs": []
+      },
+      {
+        "number": 3,
+        "title": "Item 3",
+        "body": "Body of 3",
+        "state": "closed",
+        "created_at": "2026-01-03T00:00:00Z",
+        "updated_at": "2026-01-03T01:00:00Z",
+        "labels": [],
+        "related_prs": [
+          4,
+          7
+        ]
+      },
+      {
+        "number": 5,
+        "title": "Item 5",
+        "body": "Body of 5",
+        "state": "closed",
+        "created_at": "2026-01-05T00:00:00Z",
+        "updated_at": "2026-01-05T01:00:00Z",
+        "labels": [],
+        "related_prs": []
+      },
+      {
+        "number": 6,
+        "title": "Item 6",
+        "body": "Body of 6",
+        "state": "open",
+        "created_at": "2026-01-06T00:00:00Z",
+        "updated_at": "2026-01-06T01:00:00Z",
+        "labels": [],
+        "related_prs": []
+      }
+    ],
+    "prs": [
+      {
+        "number": 4,
+        "title": "PR 4",
+        "body": "Fixes #1 and closes #3",
+        "state": "closed",
+        "created_at": "2026-01-03T00:00:00Z",
+        "updated_at": "2026-01-03T03:00:00Z",
+        "additions": 40,
+        "deletions": 4,
+        "labels": [
+          "feat"
+        ],
+        "url": "https://github.com/o/r/pull/4",
+        "commits": [],
+        "file_diffs": []
+      },
+      {
+        "number": 7,
+        "title": "resolve #3",
+        "body": "",
+        "state": "closed",
+        "created_at": "2026-01-05T00:00:00Z",
+        "updated_at": "2026-01-05T03:00:00Z",
+        "additions": 70,
+        "deletions": 7,
+        "labels": [
+          "feat"
+        ],
+        "url": "https://github.com/o/r/pull/7",
+        "commits": [],
+        "file_diffs": []
+      },
+      {
+        "number": 8,
+        "title": "PR 8",
+        "body": "nothing",
+        "state": "closed",
+        "created_at": "2026-01-06T00:00:00Z",
+        "updated_at": "2026-01-06T03:00:00Z",
+        "additions": 80,
+        "deletions": 8,
+        "labels": [
+          "feat"
+        ],
+        "url": "https://github.com/o/r/pull/8",
+        "commits": [],
+        "file_diffs": []
+      }
+    ],
+    "commits": [
+      {
+        "sha": "1111111",
+        "sha_full": "1111111111111111111111111111111111111111",
+        "message": "commit 1",
+        "author": "Dev Name",
+        "created_at": "2026-01-01T00:00:00Z",
+        "url": "https://github.com/o/r/commit/1111111111111111111111111111111111111111",
+        "diff": {
+          "sha": "1111111",
+          "message": "detail 1",
+          "author": "Dev",
+          "created_at": "2026-01-01T00:00:00Z",
+          "total_additions": 5,
+          "total_deletions": 3,
+          "files_changed": 4,
+          "file_diffs": [
+            {
+              "filename": "x.py",
+              "status": "added",
+              "additions": 1,
+              "deletions": 1,
+              "changes": 2,
+              "patch": "+x"
+            },
+            {
+              "filename": "Makefile",
+              "status": "modified",
+              "additions": 1,
+              "deletions": 0,
+              "changes": 1,
+              "patch": ""
+            },
+            {
+              "filename": "notes.MD",
+              "status": "modified",
+              "additions": 2,
+              "deletions": 2,
+              "changes": 7,
+              "patch": ""
+            },
+            {
+              "filename": "a.s",
+              "status": "modified",
+              "additions": 1,
+              "deletions": 0,
+              "changes": 1,
+              "patch": null
+            }
+          ],
+          "language_breakdown": {
+            "Python": 2,
+            "Other": 2,
+            "Markdown": 4
+          }
+        }
+      },
+      {
+        "sha": "2222222",
+        "sha_full": "2222222222222222222222222222222222222222",
+        "message": "commit 2",
+        "author": "Dev Name",
+        "created_at": "2026-01-02T00:00:00Z",
+        "url": "https://github.com/o/r/commit/2222222222222222222222222222222222222222",
+        "diff": {
+          "sha": "2222222",
+          "message": "detail 2",
+          "author": "Dev",
+          "created_at": "2026-01-02T00:00:00Z",
+          "total_additions": 6,
+          "total_deletions": 3,
+          "files_changed": 4,
+          "file_diffs": [
+            {
+              "filename": "x.py",
+              "status": "added",
+              "additions": 2,
+              "deletions": 1,
+              "changes": 3,
+              "patch": "+x"
+            },
+            {
+              "filename": "Makefile",
+              "status": "modified",
+              "additions": 1,
+              "deletions": 0,
+              "changes": 1,
+              "patch": ""
+            },
+            {
+              "filename": "notes.MD",
+              "status": "modified",
+              "additions": 2,
+              "deletions": 2,
+              "changes": 7,
+              "patch": ""
+            },
+            {
+              "filename": "a.s",
+              "status": "modified",
+              "additions": 1,
+              "deletions": 0,
+              "changes": 1,
+              "patch": null
+            }
+          ],
+          "language_breakdown": {
+            "Python": 3,
+            "Other": 2,
+            "Markdown": 4
+          }
+        }
+      },
+      {
+        "sha": "3333333",
+        "sha_full": "3333333333333333333333333333333333333333",
+        "message": "commit 3",
+        "author": "Dev Name",
+        "created_at": "2026-01-03T00:00:00Z",
+        "url": "https://github.com/o/r/commit/3333333333333333333333333333333333333333",
+        "diff": null
+      }
+    ],
+    "commit_diffs": [
+      {
+        "sha": "1111111",
+        "message": "detail 1",
+        "author": "Dev",
+        "created_at": "2026-01-01T00:00:00Z",
+        "total_additions": 5,
+        "total_deletions": 3,
+        "files_changed": 4,
+        "file_diffs": [
+          {
+            "filename": "x.py",
+            "status": "added",
+            "additions": 1,
+            "deletions": 1,
+            "changes": 2,
+            "patch": "+x"
+          },
+          {
+            "filename": "Makefile",
+            "status": "modified",
+            "additions": 1,
+            "deletions": 0,
+            "changes": 1,
+            "patch": ""
+          },
+          {
+            "filename": "notes.MD",
+            "status": "modified",
+            "additions": 2,
+            "deletions": 2,
+            "changes": 7,
+            "patch": ""
+          },
+          {
+            "filename": "a.s",
+            "status": "modified",
+            "additions": 1,
+            "deletions": 0,
+            "changes": 1,
+            "patch": null
+          }
+        ],
+        "language_breakdown": {
+          "Python": 2,
+          "Other": 2,
+          "Markdown": 4
+        }
+      },
+      {
+        "sha": "2222222",
+        "message": "detail 2",
+        "author": "Dev",
+        "created_at": "2026-01-02T00:00:00Z",
+        "total_additions": 6,
+        "total_deletions": 3,
+        "files_changed": 4,
+        "file_diffs": [
+          {
+            "filename": "x.py",
+            "status": "added",
+            "additions": 2,
+            "deletions": 1,
+            "changes": 3,
+            "patch": "+x"
+          },
+          {
+            "filename": "Makefile",
+            "status": "modified",
+            "additions": 1,
+            "deletions": 0,
+            "changes": 1,
+            "patch": ""
+          },
+          {
+            "filename": "notes.MD",
+            "status": "modified",
+            "additions": 2,
+            "deletions": 2,
+            "changes": 7,
+            "patch": ""
+          },
+          {
+            "filename": "a.s",
+            "status": "modified",
+            "additions": 1,
+            "deletions": 0,
+            "changes": 1,
+            "patch": null
+          }
+        ],
+        "language_breakdown": {
+          "Python": 3,
+          "Other": 2,
+          "Markdown": 4
+        }
+      }
+    ]
+  },
+  "calls": [
+    [
+      "https://api.github.com/repos/o/r",
+      null
+    ],
+    [
+      "https://api.github.com/repos/o/r/issues",
+      [
+        [
+          "state",
+          "all"
+        ],
+        [
+          "pullRequest",
+          false
+        ],
+        [
+          "page",
+          1
+        ],
+        [
+          "per_page",
+          50
+        ]
+      ]
+    ],
+    [
+      "https://api.github.com/repos/o/r/issues",
+      [
+        [
+          "state",
+          "all"
+        ],
+        [
+          "pullRequest",
+          false
+        ],
+        [
+          "page",
+          2
+        ],
+        [
+          "per_page",
+          50
+        ]
+      ]
+    ],
+    [
+      "https://api.github.com/repos/o/r/pulls",
+      [
+        [
+          "state",
+          "all"
+        ],
+        [
+          "page",
+          1
+        ],
+        [
+          "per_page",
+          50
+        ]
+      ]
+    ],
+    [
+      "https://api.github.com/repos/o/r/pulls",
+      [
+        [
+          "state",
+          "all"
+        ],
+        [
+          "page",
+          2
+        ],
+        [
+          "per_page",
+          50
+        ]
+      ]
+    ],
+    [
+      "https://api.github.com/repos/o/r/commits",
+      [
+        [
+          "page",
+          1
+        ],
+        [
+          "per_page",
+          50
+        ]
+      ]
+    ],
+    [
+      "https://api.github.com/repos/o/r/commits",
+      [
+        [
+          "page",
+          2
+        ],
+        [
+          "per_page",
+          50
+        ]
+      ]
+    ],
+    [
+      "https://api.github.com/repos/o/r/commits/1111111111111111111111111111111111111111",
+      null
+    ],
+    [
+      "https://api.github.com/repos/o/r/commits/2222222222222222222222222222222222222222",
+      null
+    ],
+    [
+      "https://api.github.com/repos/o/r/commits/3333333333333333333333333333333333333333",
+      null
+    ]
+  ]
+}

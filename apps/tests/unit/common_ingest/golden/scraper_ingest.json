@@ -1,0 +1,225 @@
+{
+  "owner": "o",
+  "name": "r",
+  "url": "https://github.com/o/r",
+  "description": "A repo",
+  "stars": 7,
+  "forks": 3,
+  "language": "Python",
+  "issues": [
+    {
+      "number": 1,
+      "title": "Item 1",
+      "state": "closed",
+      "created_at": "2026-01-02T00:00:00Z",
+      "updated_at": "2026-01-02T01:00:00Z",
+      "closed_at": "2026-01-02T02:00:00+00:00",
+      "author": {
+        "login": "user1",
+        "url": "https://x"
+      },
+      "url": "https://github.com/o/r/issues/1",
+      "labels": [],
+      "body": "Body of 1",
+      "related_prs": [
+        2
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Item 2",
+      "state": "open",
+      "created_at": "2026-01-03T00:00:00Z",
+      "updated_at": "2026-01-03T01:00:00Z",
+      "closed_at": null,
+      "author": {
+        "login": "user2",
+        "url": "https://x"
+      },
+      "url": "https://github.com/o/r/issues/2",
+      "labels": [],
+      "body": "Body of 2",
+      "related_prs": [
+        3
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Item 3",
+      "state": "closed",
+      "created_at": "2026-01-04T00:00:00Z",
+      "updated_at": "2026-01-04T01:00:00Z",
+      "closed_at": "2026-01-04T02:00:00+00:00",
+      "author": {
+        "login": "user0",
+        "url": "https://x"
+      },
+      "url": "https://github.com/o/r/issues/3",
+      "labels": [],
+      "body": "Body of 3",
+      "related_prs": [
+        4
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Item 4",
+      "state": "open",
+      "created_at": "2026-01-05T00:00:00Z",
+      "updated_at": "2026-01-05T01:00:00Z",
+      "closed_at": null,
+      "author": {
+        "login": "user1",
+        "url": "https://x"
+      },
+      "url": "https://github.com/o/r/issues/4",
+      "labels": [
+        "bug"
+      ],
+      "body": "Body of 4",
+      "related_prs": []
+    },
+    {
+      "number": 6,
+      "title": "Item 6",
+      "state": "open",
+      "created_at": "2026-01-07T00:00:00Z",
+      "updated_at": "2026-01-07T01:00:00Z",
+      "closed_at": null,
+      "author": {
+        "login": "user0",
+        "url": "https://x"
+      },
+      "url": "https://github.com/o/r/issues/6",
+      "labels": [],
+      "body": "Body of 6",
+      "related_prs": []
+    }
+  ],
+  "prs": [
+    {
+      "number": 1,
+      "title": "PR 1",
+      "state": "closed",
+      "created_at": "2026-01-02T00:00:00Z",
+      "updated_at": "2026-01-02T03:00:00Z",
+      "merged_at": "2026-01-02T04:00:00Z",
+      "closed_at": "2026-01-02T04:00:00Z",
+      "author": {
+        "login": "dev",
+        "url": "https://dev"
+      },
+      "url": "https://github.com/o/r/pull/1",
+      "labels": [
+        "feat"
+      ],
+      "body": "Fixes #0",
+      "additions": 10,
+      "deletions": 1,
+      "commits": [],
+      "file_diffs": []
+    },
+    {
+      "number": 2,
+      "title": "PR 2",
+      "state": "closed",
+      "created_at": "2026-01-03T00:00:00Z",
+      "updated_at": "2026-01-03T03:00:00Z",
+      "merged_at": "2026-01-03T04:00:00Z",
+      "closed_at": "2026-01-03T04:00:00Z",
+      "author": {
+        "login": "dev",
+        "url": "https://dev"
+      },
+      "url": "https://github.com/o/r/pull/2",
+      "labels": [
+        "feat"
+      ],
+      "body": "Fixes #1",
+      "additions": 20,
+      "deletions": 2,
+      "commits": [],
+      "file_diffs": []
+    },
+    {
+      "number": 3,
+      "title": "PR 3",
+      "state": "closed",
+      "created_at": "2026-01-04T00:00:00Z",
+      "updated_at": "2026-01-04T03:00:00Z",
+      "merged_at": "2026-01-04T04:00:00Z",
+      "closed_at": "2026-01-04T04:00:00Z",
+      "author": {
+        "login": "dev",
+        "url": "https://dev"
+      },
+      "url": "https://github.com/o/r/pull/3",
+      "labels": [
+        "feat"
+      ],
+      "body": "Fixes #2",
+      "additions": 30,
+      "deletions": 3,
+      "commits": [],
+      "file_diffs": []
+    },
+    {
+      "number": 4,
+      "title": "PR 4",
+      "state": "closed",
+      "created_at": "2026-01-05T00:00:00Z",
+      "updated_at": "2026-01-05T03:00:00Z",
+      "merged_at": "2026-01-05T04:00:00Z",
+      "closed_at": "2026-01-05T04:00:00Z",
+      "author": {
+        "login": "dev",
+        "url": "https://dev"
+      },
+      "url": "https://github.com/o/r/pull/4",
+      "labels": [
+        "feat"
+      ],
+      "body": "Fixes #3",
+      "additions": 40,
+      "deletions": 4,
+      "commits": [],
+      "file_diffs": []
+    }
+  ],
+  "commits": [
+    {
+      "sha": "0000000",
+      "sha_full": "0000000000000000000000000000000000000001",
+      "message": "Commit msg",
+      "author": {
+        "login": "dev",
+        "url": "https://dev"
+      },
+      "created_at": "2026-01-02T00:00:00Z",
+      "url": "https://github.com/o/r/commit/0000000000000000000000000000000000000001"
+    },
+    {
+      "sha": "0000000",
+      "sha_full": "0000000000000000000000000000000000000002",
+      "message": "Commit msg",
+      "author": {
+        "login": "dev",
+        "url": "https://dev"
+      },
+      "created_at": "2026-01-03T00:00:00Z",
+      "url": "https://github.com/o/r/commit/0000000000000000000000000000000000000002"
+    },
+    {
+      "sha": "0000000",
+      "sha_full": "0000000000000000000000000000000000000003",
+      "message": "Commit msg",
+      "author": {
+        "login": "dev",
+        "url": "https://dev"
+      },
+      "created_at": "2026-01-04T00:00:00Z",
+      "url": "https://github.com/o/r/commit/0000000000000000000000000000000000000003"
+    }
+  ],
+  "commit_diffs": []
+}

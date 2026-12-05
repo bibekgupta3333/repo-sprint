@@ -1,0 +1,29 @@
+usage: prepare_training_data.py [-h] [--real REAL]
+                                [--synthetic-path SYNTHETIC_PATH]
+                                [--synthetic-count SYNTHETIC_COUNT]
+                                [--personas {large_oss,startup,all,auto}]
+                                [--config {baseline,h3,syn_only,all}]
+                                [--syn-ratio SYN_RATIO] [--output OUTPUT]
+                                [--seed SEED]
+
+Prepare augmented training dataset
+
+options:
+  -h, --help            show this help message and exit
+  --real REAL           Path to real sprints JSON, or 'all' to auto-discover
+                        *_sprints.json in data/
+  --synthetic-path SYNTHETIC_PATH
+                        Path to existing synthetic sprints (or generate if
+                        absent)
+  --synthetic-count SYNTHETIC_COUNT
+                        Number of synthetic sprints to generate if no file
+                        exists
+  --personas {large_oss,startup,all,auto}
+                        Persona set for generation (auto = calibrate from real
+                        data)
+  --config {baseline,h3,syn_only,all}
+                        Experimental config to build
+  --syn-ratio SYN_RATIO
+                        Synthetic ratio for H3 config (default: 0.70)
+  --output OUTPUT       Output directory
+  --seed SEED           Random seed

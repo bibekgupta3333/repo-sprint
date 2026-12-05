@@ -1,0 +1,28 @@
+{
+  "repo": {
+    "name": "o/r",
+    "url": "https://github.com/o/r",
+    "language": "Go",
+    "stars": 5,
+    "forks": 2,
+    "description": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "issues": {
+    "total": 2,
+    "open": 1,
+    "closed": 1
+  },
+  "prs": {
+    "total": 2,
+    "merged": 1,
+    "open": 0,
+    "closed": 1,
+    "total_additions": 11,
+    "total_deletions": 4
+  },
+  "commits": {
+    "total": 2,
+    "unique_authors": 2
+  },
+  "printed": "\n============================================================\nRepository: o/r\n============================================================\nname           : o/r\nurl            : https://github.com/o/r\nlanguage       : Go\nstars          : 5\nforks          : 2\ndescription    : dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n\nIssues:\n  total          : 2\n  open           : 1\n  closed         : 1\n\nPull Requests:\n  total          : 2\n  merged         : 1\n  open           : 0\n  closed         : 1\n  total_additions: 11\n  total_deletions: 4\n\nCommits:\n  total          : 2\n  unique_authors : 2\n\n============================================================\n\n"
+}

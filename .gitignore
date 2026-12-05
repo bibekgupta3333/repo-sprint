@@ -37,3 +37,9 @@ Thumbs.db
 # Data (optional - keep raw/processed if tracking)
 # data/raw/
 # data/processed/
+/controlkeel
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+*.egg-info/

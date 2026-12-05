@@ -1,0 +1,309 @@
+[
+ {
+  "commit_diffs": [
+   {
+    "created_at": "2024-01-02T11:00:00Z",
+    "file_diffs": [
+     {
+      "additions": 90,
+      "deletions": 20,
+      "filename": "app.py",
+      "status": "modified"
+     },
+     {
+      "additions": 10,
+      "filename": "README.md"
+     }
+    ],
+    "files_changed": 3,
+    "language_breakdown": {
+     "Markdown": 10,
+     "Python": 90
+    },
+    "sha": "aaaaaaa1111",
+    "total_additions": 100,
+    "total_deletions": 20
+   }
+  ],
+  "commits": [
+   {
+    "author": {
+     "login": "alice"
+    },
+    "created_at": "2024-01-02T11:00:00Z",
+    "diff": {
+     "created_at": "2024-01-02T11:00:00Z",
+     "file_diffs": [
+      {
+       "additions": 90,
+       "deletions": 20,
+       "filename": "app.py",
+       "status": "modified"
+      },
+      {
+       "additions": 10,
+       "filename": "README.md"
+      }
+     ],
+     "files_changed": 3,
+     "language_breakdown": {
+      "Markdown": 10,
+      "Python": 90
+     },
+     "sha": "aaaaaaa1111",
+     "total_additions": 100,
+     "total_deletions": 20
+    },
+    "message": "fix: crash on start",
+    "sha": "aaaaaaa1111"
+   },
+   {
+    "author": "bob",
+    "created_at": "2024-01-08T11:00:00Z",
+    "diff": null,
+    "message": "chore: bump deps",
+    "sha": "bbbbbbb2222"
+   }
+  ],
+  "end_date": "2024-01-14T10:00:00+00:00",
+  "issues": [
+   {
+    "age": "four",
+    "author": {
+     "login": "alice"
+    },
+    "body": "Stack trace here",
+    "created_at": "2024-01-01T10:00:00Z",
+    "labels": [
+     "bug"
+    ],
+    "number": 1,
+    "state": "open",
+    "title": "Crash on start"
+   },
+   {
+    "age": 1,
+    "author": "bob",
+    "body": "",
+    "created_at": "2024-01-03T08:00:00Z",
+    "labels": [],
+    "number": 2,
+    "state": "closed",
+    "title": "Docs typo"
+   },
+   {
+    "author": {
+     "login": null
+    },
+    "body": "p99 is bad",
+    "created_at": "2024-01-05T12:00:00Z",
+    "labels": [
+     "perf",
+     "db"
+    ],
+    "number": 3,
+    "state": "open",
+    "title": "Slow query"
+   }
+  ],
+  "metrics": {
+   "closed_issues": 1,
+   "code_changes": 935,
+   "files_changed": 3,
+   "language_breakdown": {
+    "Markdown": 10,
+    "Python": 90
+   },
+   "merged_prs": 1,
+   "total_additions": 100,
+   "total_commits": 2,
+   "total_deletions": 20,
+   "total_issues": 3,
+   "total_prs": 3
+  },
+  "prs": [
+   {
+    "additions": 120,
+    "age": 2,
+    "author": {
+     "login": "alice"
+    },
+    "body": "Fixes #1",
+    "commits": [
+     {
+      "diff": {
+       "created_at": "2024-01-02T11:00:00Z",
+       "file_diffs": [
+        {
+         "additions": 90,
+         "deletions": 20,
+         "filename": "app.py",
+         "status": "modified"
+        },
+        {
+         "additions": 10,
+         "filename": "README.md"
+        }
+       ],
+       "files_changed": 3,
+       "language_breakdown": {
+        "Markdown": 10,
+        "Python": 90
+       },
+       "sha": "aaaaaaa1111",
+       "total_additions": 100,
+       "total_deletions": 20
+      },
+      "sha": "aaaaaaa1111"
+     }
+    ],
+    "created_at": "2024-01-02T09:00:00Z",
+    "deletions": 30,
+    "merged_at": "2024-01-04T00:00:00Z",
+    "number": 10,
+    "state": "closed",
+    "title": "Fix crash"
+   },
+   {
+    "additions": 400,
+    "age": 6,
+    "author": "dave",
+    "body": null,
+    "created_at": "2024-01-06T09:00:00Z",
+    "deletions": 380,
+    "merged_at": null,
+    "number": 11,
+    "state": "closed",
+    "title": "Abandoned refactor"
+   },
+   {
+    "additions": 5,
+    "author": "bob",
+    "body": "draft",
+    "created_at": "2024-01-07T09:00:00Z",
+    "deletions": 0,
+    "merged_at": null,
+    "number": 12,
+    "state": "open",
+    "title": "WIP"
+   }
+  ],
+  "repo": "acme/widgets",
+  "risk_label": {
+   "blocker_indicators": [],
+   "is_at_risk": false,
+   "risk_factors": [],
+   "risk_score": 0
+  },
+  "sprint_id": "sprint_000",
+  "start_date": "2024-01-01T10:00:00+00:00"
+ },
+ {
+  "commit_diffs": [
+   {
+    "created_at": "2024-01-21T11:00:00Z",
+    "files_changed": 2,
+    "language_breakdown": {
+     "CSS": 15,
+     "Python": 30
+    },
+    "sha": "ccccccc3333",
+    "total_additions": 40,
+    "total_deletions": 5
+   }
+  ],
+  "commits": [
+   {
+    "author": {
+     "url": "https://x"
+    },
+    "created_at": "2024-01-21T11:00:00Z",
+    "diff": {
+     "created_at": "2024-01-21T11:00:00Z",
+     "files_changed": 2,
+     "language_breakdown": {
+      "CSS": 15,
+      "Python": 30
+     },
+     "sha": "ccccccc3333",
+     "total_additions": 40,
+     "total_deletions": 5
+    },
+    "message": "feat: dark mode",
+    "sha": "ccccccc3333"
+   }
+  ],
+  "end_date": "2024-02-02T12:00:00+00:00",
+  "issues": [
+   {
+    "age": 9,
+    "author": "carol",
+    "body": "Add dark mode",
+    "created_at": "2024-01-20T12:00:00Z",
+    "labels": [
+     "feature"
+    ],
+    "number": 4,
+    "state": "open",
+    "title": "Feature request"
+   }
+  ],
+  "metrics": {
+   "abandoned_prs": 0,
+   "author_participation": 0.6666666666666666,
+   "avg_pr_size": 60,
+   "closed_issues": 0,
+   "code_changes": 60,
+   "code_concentration": 1.0,
+   "commit_frequency": 0.07692307692307693,
+   "days_span": 13,
+   "files_changed": 2,
+   "issue_age_avg": 9.0,
+   "issue_resolution_rate": 0.0,
+   "language_breakdown": {
+    "CSS": 15,
+    "Python": 30
+   },
+   "long_open_issues": 1,
+   "merged_prs": 1,
+   "pr_age_avg": 3.0,
+   "pr_merge_rate": 1.0,
+   "stalled_issues": 1,
+   "total_additions": 40,
+   "total_code_changes": 60,
+   "total_commits": 1,
+   "total_deletions": 5,
+   "total_issues": 1,
+   "total_prs": 1,
+   "unique_authors": 2,
+   "unreviewed_prs": 0
+  },
+  "prs": [
+   {
+    "additions": 50,
+    "age": 3,
+    "author": "carol",
+    "body": "ok",
+    "created_at": "2024-01-22T09:00:00Z",
+    "deletions": 10,
+    "number": 13,
+    "state": "merged",
+    "title": "Merged via state"
+   }
+  ],
+  "repo": "acme/widgets",
+  "risk_label": {
+   "blocker_indicators": [
+    "stalled: 1",
+    null
+   ],
+   "is_at_risk": false,
+   "risk_factors": [
+    "low_issue_resolution"
+   ],
+   "risk_score": 0.2
+  },
+  "sprint_id": "sprint_001",
+  "start_date": "2024-01-20T12:00:00+00:00"
+ }
+]

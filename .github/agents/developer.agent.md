@@ -50,7 +50,7 @@ class ProcessorGroup:
 ```
 
 ### Structure Guidelines
-- Use `scripts/_core/` for core modules
+- Use `apps/common/sprint_common/ingest/core/` for core modules
 - Keep modules focused (one class per file or closely related)
 - Use type hints throughout
 - Write docstrings for public APIs

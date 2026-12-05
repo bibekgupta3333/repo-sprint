@@ -9,7 +9,7 @@ The application runs against local Ollama models and can use GitHub data for ing
 ## Key Features
 
 - **Data Ingestion**: Automatically collect and process GitHub repositories (issues, pull requests, commits, discussions)
-- **Multi-Agent Analysis**: 11-agent LLM pipeline for feature extraction, risk assessment, sprint forecasting, and recommendations
+- **Multi-Agent Analysis**: LangGraph orchestration over 10 agent classes (12 orchestrator nodes) for feature extraction, risk assessment, sprint forecasting, and recommendations. Agents abstain when RAG retrieval similarity is below `CK_RAG_MIN_SIMILARITY` (default 0.35).
 - **Retrieval-Augmented Generation**: Context-aware analysis powered by ChromaDB vector store and local Ollama LLMs
 - **Interactive UI**: Configure analysis parameters, select local Ollama models, view sprint insights and recommendations
 - **Local-First**: All processing happens locally—no cloud dependencies, no external API calls to LLM providers
@@ -34,13 +34,23 @@ The application runs against local Ollama models and can use GitHub data for ing
    - Click "Run Inference" to trigger the agent pipeline
    - View results and recommendations
 
-## System Architecture
+## Repository Layout
 
-### Ingestion Pipeline
-![Ingestion](docs/image/ingestion_page.jpeg)
+The code is organised as a small Python monorepo. Each app under `apps/` ships one importable package:
 
-### Sprint Analysis Pipeline
-![Sprint Analysis](docs/image/sprint_analysis_page.jpeg)
+| Path | Package | What it contains |
+|---|---|---|
+| `apps/common/` | `sprint_common` | Shared code: GitHub/local-git scrapers (`ingest/`), sprint windowing, features and labels (`data/`), ChromaDB store (`vectorstore.py`), project paths |
+| `apps/agents/` | `sprint_agents` | LangGraph multi-agent pipeline, Ollama client, tools and guardrails |
+| `apps/frontend/` | `sprint_frontend` | FastAPI server (`app.py`) and the static web UI (`static/`) |
+| `apps/cli/` | `sprint_cli` | Command-line tools: ingestion, org pipeline, training-data preparation, analysis |
+| `apps/agent-evaluations/` | `sprint_eval` | Final experiment runner, research harness, notebooks |
+| `apps/tests/` | — | Unit tests (`unit/`) and Ollama-dependent integration tests (`integration/`) |
+| `docs/` | — | Data statistics, ethics reflection, paper draft (`docs/paper/`), poster figures |
+
+Runtime data stays at the repository root and is git-ignored: `data/`, `chroma_db/`, `artifacts/`, `repos/`.
+
+Dependency direction: `sprint_common` ← `sprint_agents` ← `sprint_frontend` / `sprint_cli` / `sprint_eval`.
 
 ## Methodology
 
@@ -88,7 +98,7 @@ graph TD
 1. **Data Ingestion**: Collect GitHub repository data (issues, PRs, commits, discussions)
 2. **Feature Extraction**: Process raw data into actionable sprint metrics
 3. **Retrieval-Augmented Generation (RAG)**: Use ChromaDB vector store to provide context-aware prompts
-4. **Multi-Agent Analysis**: 11 specialized agents analyze different aspects in parallel
+4. **Multi-Agent Analysis**: 10 specialized agent classes orchestrated as 12 LangGraph nodes analyze different aspects in parallel
 5. **Report Generation**: Consolidate findings into sprint health scores, risk assessments, and actionable recommendations
 
 ## Setup
@@ -115,8 +125,11 @@ cd repo-sprint
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+make install          # pip install -e ".[eval]"
+# contributors: make install-dev  (adds ruff, pytest, pre-commit hooks)
 ```
+
+`requirements.txt` is kept as a pinned snapshot of the original environment; `pyproject.toml` is the source of truth.
 
 ### Step 3: Configure Environment Variables
 
@@ -147,13 +160,8 @@ This starts the Ollama server at `http://localhost:11434` and downloads the defa
 ### Step 5: Run the Application
 
 ```bash
-uvicorn src.app:app --host 0.0.0.0 --port 8000 --reload
-```
-
-Or use the npm script:
-
-```bash
-npm run fastapi
+make run
+# equivalent: uvicorn sprint_frontend.app:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 Open your browser to `http://localhost:8000`
@@ -190,6 +198,33 @@ Popular lightweight models:
 - `qwen3:0.6b` (default, ~400MB)
 - `llama2:7b` (~4GB)
 - `mistral:7b` (~4GB)
+
+## Command-Line Tools
+
+All former `npm run ...` scripts are now `make` targets (run `make help`). Extra flags go in `ARGS`:
+
+```bash
+make ingest ARGS="golang go --diffs --days 14"
+make ingest-local ARGS="repos/Mintplex-Labs/anything-llm --owner Mintplex-Labs --repo anything-llm --diffs"
+make org-pipeline ARGS="https://github.com/mintplex-labs --repo-count 5"
+make synthetic ARGS="--count 100 --personas auto"
+make chroma-ingest ARGS="--org Mintplex-Labs --repo anything-llm --query-test"
+make experiment ARGS="--out /tmp/final_experiment --skip-llm"
+```
+
+Each tool also runs directly as a module, e.g. `python -m sprint_cli.ingest --help`.
+
+## Development
+
+```bash
+make lint            # ruff check
+make format          # ruff format + safe autofixes
+make test            # unit tests, no Ollama or network needed
+make test-integration  # needs a running Ollama
+make check           # what CI runs
+```
+
+Code style: classes for stateful components (scrapers, stores, agents, services, CLI commands) and pure functions for stateless transforms (metric maths, parsing, formatting). Ruff enforces formatting and linting; pre-commit runs it on every commit.
 
 ## Notes
 

@@ -1,0 +1,7 @@
+{
+ "context": "## Similar Historical Sprints\n\n### Case 1: s1 (similarity: 0.91)\nRepository: o/r\nRisk score: 0.40, At-risk: True\nbody\n\n### Case 2: s2 (similarity: 0.50)\nRepository: o/r\nRisk score: 0.00, At-risk: False\n(Synthetic scenario)\n\n### Evidence URLs\n- https://github.com/o/r/issues/0\n- https://github.com/o/r/issues/1\n- https://github.com/o/r/issues/2\n- https://github.com/o/r/issues/3\n- https://github.com/o/r/issues/4\n- https://github.com/o/r/issues/5\n- https://github.com/o/r/issues/6\n- https://github.com/o/r/issues/7\n- https://github.com/o/r/issues/8\n- https://github.com/o/r/issues/9\n- https://github.com/o/r/issues/10\n- https://github.com/o/r/issues/11\n- https://github.com/o/r/issues/12\n- https://github.com/o/r/issues/13\n- https://github.com/o/r/issues/14\n- https://github.com/o/r/issues/15\n- https://github.com/o/r/issues/16\n- https://github.com/o/r/issues/17\n- https://github.com/o/r/issues/18\n- https://github.com/o/r/issues/19",
+ "context_empty": "No similar historical sprints found.",
+ "query_bare": "Sprint analysis for o/r",
+ "query_full": "Sprint analysis for o/r\nSprint: sprint_002\nIssues: 4, PRs: 3, Commits: 9\nResolution rate: 25.00%, Merge rate: 66.67%\nRisk signals: stalled issues: 3, abandoned PRs: 1\nTeam: 4 authors",
+ "query_no_risk": "Sprint analysis for o/r\nSprint: s"
+}

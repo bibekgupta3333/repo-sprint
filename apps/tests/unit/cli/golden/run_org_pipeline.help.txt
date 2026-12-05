@@ -1,0 +1,38 @@
+usage: run_org_pipeline.py [-h] [--repos REPOS [REPOS ...]]
+                           [--repo-count REPO_COUNT] [--include-forks]
+                           [--synthetic-step {calibrate,generate,skip}]
+                           [--synthetic-count SYNTHETIC_COUNT]
+                           [--synthetic-personas {auto,startup,large_oss,all}]
+                           [--no-query-test] [--python PYTHON] [--dry-run]
+                           org_link [repos_positional ...]
+
+Clone/update 3 org repositories, ingest local sprint data, run synthetic step,
+and ingest into ChromaDB.
+
+positional arguments:
+  org_link              GitHub org URL or org name (e.g.
+                        https://github.com/Mintplex-Labs)
+  repos_positional      Optional repo names after org_link. Useful with npm
+                        run where flags like --repos may be swallowed.
+
+options:
+  -h, --help            show this help message and exit
+  --repos REPOS [REPOS ...]
+                        Repository names to prioritize. If fewer than --repo-
+                        count are provided, remaining repos are auto-selected
+                        from most recently updated org repos.
+  --repo-count REPO_COUNT
+                        Target number of unique repos to process (default: 1).
+  --include-forks       Include fork repositories when auto-selecting repos.
+  --synthetic-step {calibrate,generate,skip}
+                        Synthetic stage to run after local ingest (default:
+                        calibrate).
+  --synthetic-count SYNTHETIC_COUNT
+                        Number of synthetic sprints when --synthetic-step
+                        generate (default: 100).
+  --synthetic-personas {auto,startup,large_oss,all}
+                        Persona set for synthetic generation (default: auto).
+  --no-query-test       Disable --query-test during Chroma ingestion.
+  --python PYTHON       Python executable to use for child commands (default:
+                        current interpreter).
+  --dry-run             Print commands without executing them.

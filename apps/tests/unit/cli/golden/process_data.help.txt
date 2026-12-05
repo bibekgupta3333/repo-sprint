@@ -1,0 +1,22 @@
+
+Usage: python -m sprint_cli.process_data [options]
+
+Description:
+  Extract features from raw repository data for agent analysis
+
+Options:
+  --help           Show this help message and exit
+  --input DIR      Input directory with raw data (default: data/raw)
+  --output DIR     Output directory for processed data (default: data/processed)
+
+Output:
+  JSON files with extracted features:
+    - Issue features (state, days open, labels)
+    - PR features (additions, deletions, state)
+    - Activity timeline
+    - Contributor statistics
+
+Example:
+  python -m sprint_cli.process_data
+  python -m sprint_cli.process_data --input data/raw --output data/processed
+    

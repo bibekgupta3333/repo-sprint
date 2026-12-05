@@ -1,0 +1,397 @@
+% =====================================================================
+% repo-sprint paper draft (generated 2026-12-05 from the project audit)
+%
+% Colour legend in the PDF:
+%   \todo{...}   red    = missing content / experiment not yet run
+%   \prelim{...} orange = number computed during the audit (scratch scripts in
+%                         docs/paper/reviews/), regenerate with a committed script
+%                         before submission
+% Every number written in plain text is backed by a file in the repo or by
+% the chroma_db snapshot. See paper/ISSUES_AND_ACTION_PLAN.md.
+%
+% Build:  cd paper && tectonic main.tex
+% =====================================================================
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{hyperref}
+
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\prelim}[1]{\textcolor{orange}{#1}}
+
+\begin{document}
+
+\title{Grounded, Local Sprint-Health Analysis with Small-LLM Agents and Retrieval:\\
+A System and a Cautionary Evaluation}
+
+\author{\IEEEauthorblockN{\todo{Author names}}
+\IEEEauthorblockA{\todo{Affiliation, email}}}
+
+\maketitle
+
+% ---------------------------------------------------------------------
+\begin{abstract}
+Small software teams rarely have a dedicated project manager, yet they
+must decide sprint by sprint whether delivery is at risk. We present a
+local-first system that turns GitHub activity into a sprint-health report
+with risks, recommendations, and evidence links. The system splits
+repository history into 14-day windows, computes activity, code and team
+metrics, indexes 1,541 sprints and 278,877 issue, pull-request and commit
+documents from 17 open-source repositories in a vector store, and runs a
+12-node LangGraph pipeline built around a 0.6B-parameter LLM served
+locally through Ollama. In addition to the system, we report a
+methodological finding. When the at-risk label is derived by rule from
+repository metrics, as is common in weakly supervised sprint analytics,
+supervised baselines reach F1~=~1.0 simply by recovering the rule. When
+the label is computed from state at scrape time instead of sprint end, it
+also encodes recency. \todo{Path B: summarise the result with outcome-based,
+time-respecting labels and the RAG/LLM ablations, with CIs.} We release
+code and a data snapshot to support replication.
+\end{abstract}
+
+\begin{IEEEkeywords}
+mining software repositories, agile analytics, LLM agents,
+retrieval-augmented generation, label leakage
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------------
+\section{Introduction}
+
+Iteration-level delivery prediction has a long history in empirical
+software engineering~\cite{choetkiertikul2015predicting,choetkiertikul2018delivery,usman2014effort}.
+Existing approaches assume curated issue trackers and offline models. Two
+recent developments change the design space: open-weight LLMs small
+enough to run on a laptop~\cite{qwen3}, and retrieval-augmented
+generation (RAG)~\cite{lewis2020retrieval}, which can ground generated
+explanations in concrete project artifacts. Together, they make private,
+explainable sprint diagnostics plausible for teams that cannot send code
+to a cloud API.
+
+We built such a system and evaluated it. The evaluation shows that the
+obvious way to obtain labels at scale (deriving ``at-risk'' from the
+same repository metrics the model sees) yields results that look
+excellent and mean little. We therefore report the system and the
+evaluation pitfall together.
+
+\textbf{Contributions.}
+\begin{enumerate}
+  \item An open, local-first pipeline that combines GitHub ingestion,
+        14-day sprint windowing, metric extraction, a ChromaDB corpus of
+        17 repositories, and a LangGraph agent pipeline that produces
+        evidence-linked sprint reports (Sec.~\ref{sec:system}).
+  \item A dataset snapshot of 1,541 real sprints with per-sprint
+        metrics and linked artifacts (Sec.~\ref{sec:data}).
+  \item An analysis of label construction for sprint-risk prediction:
+        rule-derived labels (circularity), labels computed from state at
+        scrape time (look-ahead), and kNN label leakage through retrieval
+        (Sec.~\ref{sec:leakage}).
+  \item \todo{Path B: outcome-based evaluation of the agentic pipeline
+        against classical baselines with ablations, or drop this item.}
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\section{Related Work}
+
+\textbf{Sprint and iteration delivery prediction.}
+Choetkiertikul et al.\ predict issue delays with networked
+classification~\cite{choetkiertikul2015predicting} and iteration
+delivery capability from aggregated issue
+features~\cite{choetkiertikul2018delivery}. Effort estimation in agile
+settings is surveyed by Usman et al.~\cite{usman2014effort}.
+Socio-technical signals have also been used for failure
+prediction~\cite{bird2009putting}. \todo{Add GPT2SP and Tawosi et al.\
+(effort estimation with deep learning), and JIT defect prediction (Kamei
+et al.). Verify each reference first.}
+
+\textbf{Mining GitHub.} Repository selection and data-quality threats
+are documented by Kalliamvakou et al.~\cite{kalliamvakou2014promises}
+and Munaiah et al.~\cite{munaiah2017curating}.
+
+\textbf{LLMs and agents for SE.} See the survey by Hou et
+al.~\cite{hou2024llm4se}. Agent frameworks interleave reasoning and
+tool use~\cite{yao2023react} or assign roles to several
+agents~\cite{hong2024metagpt}. Our pipeline is a fixed linear workflow,
+not a planning agent. We make this distinction explicit in
+Sec.~\ref{sec:system}.
+
+\textbf{RAG and its evaluation.} We use dense retrieval with
+Sentence-BERT-style embeddings~\cite{reimers2019sentence} over
+RAG~\cite{lewis2020retrieval}. Faithfulness and citation quality should
+be measured explicitly~\cite{es2024ragas}.
+
+\textbf{Leakage.} Kaufman et al.~\cite{kaufman2012leakage} formalise
+leakage, and Kapoor and Narayanan~\cite{kapoor2023leakage} document how
+widespread it is in ML-based science. Our Sec.~\ref{sec:leakage} is a
+case study in that tradition.
+
+% ---------------------------------------------------------------------
+\section{System Design}\label{sec:system}
+
+\todo{Figure 1: vector architecture diagram drawn from
+apps/agents/sprint_agents/orchestrator.py. Do not reuse docs/proposal/figures.}
+
+\textbf{Ingestion.} Issues, pull requests and commits are collected
+through the GitHub REST API (\texttt{apps/common/sprint_common/ingest/github.py}) or from a
+local clone (\texttt{apps/common/sprint_common/ingest/local\_git.py}). Issues are linked to
+PRs through closing keywords (``closes \#N'').
+
+\textbf{Sprint windowing.} Projects without explicit sprints are split
+into consecutive 14-day windows (\texttt{apps/common/sprint_common/data/preprocessor.py}).
+Each artifact is assigned to a window by its creation timestamp.
+
+\textbf{Metrics.} For each window we compute activity metrics (issue,
+PR and commit counts; issue-resolution and PR-merge rates; commit
+frequency), code metrics (churn, mean PR size, concentration of churn in
+the two largest PRs), risk counts (open issues, open PRs), and team
+metrics (unique authors, participation). \todo{Final feature table after
+fixing abandoned\_prs, the age features and the duplicate
+stalled/long-open count. See reviews/review\_code.md \S6.}
+
+\textbf{Vector store.} Each sprint is stored in ChromaDB as a templated
+summary document, together with its issue, PR and commit documents,
+using cosine HNSW and the \texttt{all-MiniLM-L6-v2} embedder. A query
+retrieves up to 8 most similar prior sprints from the same repository.
+\todo{After the fix: retrieval is limited to sprints that ended before
+the query sprint, and label text is removed from summaries.}
+
+\textbf{Agent pipeline.} A LangGraph \texttt{StateGraph} executes 12
+nodes in a fixed order: router $\rightarrow$ data collector
+$\rightarrow$ dependency graph $\rightarrow$ feature engineer
+$\rightarrow$ synthetic data generator $\rightarrow$ embedding/retrieval
+$\rightarrow$ LLM reasoner $\rightarrow$ sprint analyzer $\rightarrow$
+model-drift tracker $\rightarrow$ risk assessor $\rightarrow$
+recommender $\rightarrow$ explainer. Three nodes call the LLM:
+\begin{itemize}
+  \item the \emph{reasoner} estimates completion probability, health and
+        confidence from the metrics and retrieved precedents;
+  \item the \emph{risk assessor} lists typed risks with severity;
+  \item the \emph{recommender} proposes 4--7 actions, each with an evidence URL.
+\end{itemize}
+The remaining nodes are deterministic. The sprint analyzer computes a
+health score as a weighted combination of completion estimate,
+resolution and merge rates, commit frequency, code concentration,
+participation, LLM confidence, and dependency risk. Its thresholds (70
+and 45) determine the final status. If the best retrieval similarity is
+below 0.35, the LLM nodes abstain. A \emph{resilient} mode replaces
+failed LLM outputs with rule-based ones, and a \emph{strict} mode records
+an error instead. The explainer renders a Markdown report with an
+executive summary, precedents, risks, recommendations, a 48-hour plan,
+and citations.
+
+\textbf{Model.} \texttt{qwen3:0.6b} served by Ollama on CPU, with a
+4,096-token context and zero-shot JSON-schema prompts.
+\todo{Set temperature 0 and a fixed seed for all reported runs, and
+state them here.}
+
+\textbf{Interface.} A FastAPI service (\texttt{apps/frontend/sprint_frontend/app.py}) provides an
+ingestion view and a sprint-analysis view.
+
+% ---------------------------------------------------------------------
+\section{Data}\label{sec:data}
+
+\textbf{Repositories.} The corpus covers 17 public GitHub repositories
+(Table~\ref{tab:repos}): 1,541 sprint windows from 2013--2026 and
+278,877 artifact documents (112,748 commits, 86,211 pull requests,
+79,918 issues). Repositories were selected by \todo{state the actual
+selection criterion}. They are active open-source projects, not
+startups. We discuss this mismatch in Sec.~\ref{sec:threats}.
+
+\begin{table}[t]
+\centering
+\caption{Corpus: sprints per repository and at-risk rate under the
+current rule label.}
+\label{tab:repos}
+\small
+\begin{tabular}{lrr}
+\toprule
+Repository & Sprints & At-risk \\
+\midrule
+badges/shields & 342 & 0.11 \\
+Genymobile/scrcpy & 217 & 0.82 \\
+coder/code-server & 189 & 0.12 \\
+arp242/goatcounter & 172 & 0.00 \\
+zed-industries/zed & 134 & 0.51 \\
+langgenius/dify & 76 & 0.20 \\
+mintplex-labs/anything-llm & 76 & 0.57 \\
+astral-sh/uv & 66 & 0.89 \\
+open-webui & 66 & 0.36 \\
+infiniflow/ragflow & 61 & 0.80 \\
+firecrawl & 52 & 0.15 \\
+modelcontextprotocol/servers & 36 & 0.86 \\
+punkpeye/awesome-mcp-servers & 36 & 0.06 \\
+browser-use & 9 & 0.00 \\
+4 others & 9 & -- \\
+\midrule
+Total & 1,541 & 0.35 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Current label.} The project's \texttt{RiskLabeler} marks a
+sprint at risk iff
+\begin{equation}
+(\#\text{open issues} \ge 3) \;\lor\;
+(\text{res} < 0.5 \land \text{merge} < 0.5),
+\end{equation}
+where res and merge are the issue-resolution and PR-merge rates of the
+window, and ``open'' is the item's state \emph{when it was scraped}.
+Overall, 540 of 1,541 sprints (35\%) are at risk. Per-repository rates
+range from 0\% to 89\%.
+
+\textbf{Synthetic sprints.} A persona-based generator (active, refactor,
+blocked, release, quiet) produced 200 synthetic sprints, labelled by the
+same rule. Only \prelim{1 of 24} metrics pass a two-sample KS test
+against real sprints, and a real-vs-synthetic classifier separates them
+with \prelim{AUC~0.995}. We therefore do not use synthetic data in the
+main results. \todo{Drop it, or regenerate it with a copula and re-test.}
+
+\textbf{Outcome-based label (proposed).} \todo{Path B: define the
+label from state as of the sprint end date (closed\_at, merged\_at), or
+as a next-sprint target. Report its base rate.}
+
+% ---------------------------------------------------------------------
+\section{Experimental Setup}
+
+\textbf{Research questions.}
+\begin{itemize}
+  \item[RQ1] How much of apparent sprint-risk ``prediction'' performance
+        comes from how the label is constructed?
+  \item[RQ2] Under a time-respecting, outcome-based label, how do
+        classical models and the agentic pipeline compare with simple
+        baselines?
+  \item[RQ3] Does retrieval improve the grounding of generated
+        explanations?
+  \item[RQ4] What latency and reliability does a 0.6B local model achieve?
+\end{itemize}
+
+\textbf{Splits.} \todo{Temporal split per repository (train on earlier
+sprints, test on the last 20\%) and leave-one-repository-out
+(GroupKFold). The existing 60/20/20 random split (924/308/309) is
+reported only in Sec.~\ref{sec:leakage}.}
+
+\textbf{Baselines.} Majority class; previous-sprint label
+(persistence); repository base rate; a hand-written heuristic (B1);
+logistic regression; XGBoost on metrics that are not label inputs;
+zero-shot LLM on the same test set.
+
+\textbf{Agentic configurations.} Full pipeline; no retrieval;
+deterministic health score without the LLM terms;
+\todo{a larger local model}. The decision threshold is set on the
+validation split only.
+
+\textbf{Metrics.} F1 for the at-risk class, macro-F1, and ROC-AUC, all
+with 95\% bootstrap CIs (10,000 resamples), plus paired bootstrap or
+McNemar tests for model differences. For explanations: grounded-citation
+precision (the cited URL exists in that repository and sprint window)
+and \todo{faithfulness ratings by 2 annotators on 50 reports
+(Cohen's~$\kappa$)}. Operational metrics: median and p95 latency, JSON
+parse rate, and fallback rate.
+
+\textbf{Hardware.} \todo{CPU, RAM, OS, Ollama version.}
+
+% ---------------------------------------------------------------------
+\section{Results}
+
+\subsection{RQ1: Label construction}\label{sec:leakage}
+
+On the original random 60/20/20 split, XGBoost on all metrics reaches
+F1~=~1.000 (5-fold CV $0.998\pm0.003$), and a depth-3 decision tree
+also reaches \prelim{1.000}. This is expected: the label is a
+deterministic function of the inputs. Leave-one-repository-out evaluation
+does not change this (\prelim{AUC~0.999}). After removing the label
+inputs, residual leakage remains through an identity
+(abandoned~+~unreviewed~=~total PRs, caused by a bug in counting
+abandoned PRs).
+
+Because the state is read at scrape time, the at-risk rate rises from
+\prelim{8\%} in each repository's oldest sprints to \prelim{53\%} in its
+newest: recent sprints simply have not had time to close their issues.
+Labels are also highly persistent: the previous sprint's label alone
+reaches \prelim{F1~0.825}. Using only metrics that are not label inputs,
+leave-one-repository-out AUC drops to \prelim{0.49} (logistic
+regression) and \prelim{0.66} (XGBoost), against \prelim{0.86} under a
+temporal split, which suggests that within-repository recency and
+persistence drive most of the remaining signal.
+
+\todo{Table: same models under (a) random split with all metrics,
+(b) random split without label inputs, (c) temporal split, (d) LORO,
+each with bootstrap CIs. Regenerate with a committed script.}
+
+\subsection{RQ2: Prediction under outcome-based labels}
+\todo{Path B results table: baselines vs XGBoost vs agentic pipeline
+on the same test set, with CIs.}
+
+The only existing agentic evaluation is a pilot: on 8 test sprints, the
+pipeline classified 7 correctly (F1~0.857; 95\% CI for accuracy
+0.47--1.00), with a decision threshold chosen by hand. Retrieval in that
+pilot could return labelled neighbours from the same repository,
+including later sprints. We report it as a feasibility check only.
+
+\subsection{RQ3: Grounding}
+\todo{Grounded-citation precision with and without retrieval, and the
+faithfulness ratings. Note: the current citation-quality metric counts
+non-empty strings, and the recommender fills a missing evidence field
+with the first retrieved URL, so neither can be reported as grounding.}
+
+\subsection{RQ4: Operational behaviour}
+Median end-to-end latency in the pilot was 40~s per sprint on CPU.
+\todo{p95 latency, parse rate and fallback rate over all logged runs,
+using temperature 0 and logged model and version.}
+
+% ---------------------------------------------------------------------
+\section{Threats to Validity}\label{sec:threats}
+
+\textbf{Construct.} 14-day windows are a proxy for sprints. The current
+label is a rule, not an observed delivery outcome. ``Agentic'' here means
+a fixed workflow with three LLM calls, and the final status is set by a
+weighted score.
+
+\textbf{Internal.} The pilot threshold was tuned on the evaluation
+slice. LLM sampling is stochastic unless pinned.
+
+\textbf{External.} The 17 repositories are popular open-source
+projects, not startups. Author identity is incomplete, and bots are not
+filtered~\cite{kalliamvakou2014promises}.
+
+\textbf{Conclusion.} Small evaluation sets. \todo{Confirm that CIs and
+paired tests are reported everywhere.}
+
+\textbf{Reproducibility.} The original results were produced from a
+local vector store that is not in version control. We release a
+snapshot with a manifest and hashes. \todo{Add the link and commit hash.}
+
+% ---------------------------------------------------------------------
+\section{Ethics and Responsible Use}
+
+The system's outputs concern a team's process, but they are computed
+from individual contributors' activity. Read as a judgement of
+individual performance, a fluent but unfounded ``at-risk'' explanation
+could cause harm: for example, reassigning work or questioning an
+engineer because of a bottleneck that does not exist. We therefore
+(i) never report per-contributor scores, (ii) abstain when retrieval finds no similar precedent,
+(iii) attach evidence links to every recommendation, and (iv) position the tool as decision support for a human lead.
+The data covers English-language, GitHub-hosted open-source projects
+only; private, regulated, and non-GitHub teams are not represented.
+\todo{Condense the rest of docs/ethics\_reflection.md and remove its
+references to the old 5,000-synthetic and random-label dataset.}
+
+% ---------------------------------------------------------------------
+\section{Conclusion and Future Work}
+
+We built a local, evidence-linked sprint-health assistant on a 0.6B
+model, and showed that the convenient rule-derived label makes sprint-risk
+prediction look solved when it is not. \todo{Path B: headline result.}
+Future work: a user study with team leads, larger local models, hybrid
+lexical and dense retrieval, and fine-tuning on outcome labels.
+
+\section*{Artifact Availability}
+\todo{Repository URL, release tag, data snapshot DOI (e.g.\ Zenodo), licence.}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
