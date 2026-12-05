@@ -11,8 +11,8 @@
 ## Synthetic dataset (current)
 
 - **Generator:** template-based with persona calibration (see
-  `src/data/synthetic_generator.py` and
-  `src/agents/synthetic_data_generator_agent.py`).
+  `apps/common/sprint_common/data/synthetic_generator.py` and
+  `apps/agents/sprint_agents/synthetic_data_generator_agent.py`).
 - **Volume:** 200 sprints in the H3 training pool
   (`data/synthetic_sprints.json`).
 - **Use:** added only to `train_h3` to test the H3 hypothesis that synthetic
@@ -49,7 +49,7 @@ ready to drive model selection. That conclusion was unsafe because:
 
 ## Required re-validation steps
 
-After `notebooks/final_experiment.py` is re-run against the leakage-free
+After `apps/agent-evaluations/sprint_eval/final_experiment.py` is re-run against the leakage-free
 feature set (`LEAKAGE_FREE_FEATURES`), this document should:
 
 1. Report the new test-set F1 for `B2 XGB-Baseline` and `H3 XGB + synthetic`

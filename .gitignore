@@ -38,3 +38,8 @@ Thumbs.db
 # data/raw/
 # data/processed/
 /controlkeel
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+*.egg-info/

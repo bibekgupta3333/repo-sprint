@@ -4,7 +4,7 @@
 % Colour legend in the PDF:
 %   \todo{...}   red    = missing content / experiment not yet run
 %   \prelim{...} orange = number computed during the audit (scratch scripts in
-%                         paper/reviews/), regenerate with a committed script
+%                         docs/paper/reviews/), regenerate with a committed script
 %                         before submission
 % Every number written in plain text is backed by a file in the repo or by
 % the chroma_db snapshot. See paper/ISSUES_AND_ACTION_PLAN.md.
@@ -132,15 +132,15 @@ case study in that tradition.
 \section{System Design}\label{sec:system}
 
 \todo{Figure 1: vector architecture diagram drawn from
-src/agents/orchestrator.py. Do not reuse docs/proposal/figures.}
+apps/agents/sprint_agents/orchestrator.py. Do not reuse docs/proposal/figures.}
 
 \textbf{Ingestion.} Issues, pull requests and commits are collected
-through the GitHub REST API (\texttt{src/scrapper/github.py}) or from a
-local clone (\texttt{src/scrapper/local\_git.py}). Issues are linked to
+through the GitHub REST API (\texttt{apps/common/sprint_common/ingest/github.py}) or from a
+local clone (\texttt{apps/common/sprint_common/ingest/local\_git.py}). Issues are linked to
 PRs through closing keywords (``closes \#N'').
 
 \textbf{Sprint windowing.} Projects without explicit sprints are split
-into consecutive 14-day windows (\texttt{src/data/preprocessor.py}).
+into consecutive 14-day windows (\texttt{apps/common/sprint_common/data/preprocessor.py}).
 Each artifact is assigned to a window by its creation timestamp.
 
 \textbf{Metrics.} For each window we compute activity metrics (issue,
@@ -187,7 +187,7 @@ and citations.
 \todo{Set temperature 0 and a fixed seed for all reported runs, and
 state them here.}
 
-\textbf{Interface.} A FastAPI service (\texttt{src/app.py}) provides an
+\textbf{Interface.} A FastAPI service (\texttt{apps/frontend/sprint_frontend/app.py}) provides an
 ingestion view and a sprint-analysis view.
 
 % ---------------------------------------------------------------------

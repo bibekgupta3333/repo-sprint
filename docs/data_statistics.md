@@ -16,7 +16,7 @@
 | **Real total** | | **1,541** |
 | **H3 train (real + synthetic)** | | **1,124** |
 
-Sources of real sprints (`notebooks/final_experiment.py:67`):
+Sources of real sprints (`apps/agent-evaluations/sprint_eval/final_experiment.py:67`):
 
 - `data/mintplex-labs_anything-llm_sprints.json`
 - `data/MemPalace_mempalace_sprints.json`
@@ -27,7 +27,7 @@ Synthetic source: `data/synthetic_sprints.json`.
 ## Labeling
 
 The binary `is_at_risk` label is computed by `RiskLabeler.label_sprint` in
-`src/data/features.py` from a deterministic weighted formula over five
+`apps/common/sprint_common/data/features.py` from a deterministic weighted formula over five
 sprint-level signals:
 
 | Weight | Trigger |
@@ -47,11 +47,11 @@ the formula and report F1 ≈ 1.0. The features used by `RiskLabeler`
 `issue_resolution_rate`, `pr_merge_rate`, `long_open_issues`) plus their
 algebraic neighbors (`closed_issues`, `merged_prs`, `commit_frequency`) are
 therefore excluded from the training feature set
-`LEAKAGE_FREE_FEATURES` defined in `src/data/features.py`.
+`LEAKAGE_FREE_FEATURES` defined in `apps/common/sprint_common/data/features.py`.
 
 ## Feature schema
 
-`SprintMetrics` (`src/data/features.py`) contains 25 metrics per sprint
+`SprintMetrics` (`apps/common/sprint_common/data/features.py`) contains 25 metrics per sprint
 across temporal, activity, code, risk, and team groups. The
 leakage-free training set keeps 13 of those metrics:
 
@@ -73,7 +73,7 @@ unique_authors, author_participation
 
 1. The headline F1 = 1.0 in `final_benchmark.json` for B2 and H3 reflects
    the leakage above and is not a real predictive performance number.
-2. After re-running `notebooks/final_experiment.py` against the
+2. After re-running `apps/agent-evaluations/sprint_eval/final_experiment.py` against the
    leakage-free feature set, this document should be regenerated again
    so its numbers reflect the post-fix benchmark.
 3. The "Label distribution: Random" sentence from earlier revisions of

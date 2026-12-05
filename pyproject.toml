@@ -7,6 +7,7 @@ name = "repo-sprint"
 version = "0.2.0"
 description = "Local-first sprint intelligence: GitHub ingestion, RAG and a multi-agent LLM pipeline"
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.11"
 authors = [{ name = "bibekgupta3333", email = "bibekgupta3333@gmail.com" }]
 dependencies = [
@@ -21,6 +22,19 @@ dependencies = [
   "numpy>=1.26",
   "scipy>=1.11",
 ]
+
+[project.scripts]
+sprint = "sprint_cli.__main__:main"
+sprint-ingest = "sprint_cli.ingest:main"
+sprint-ingest-local = "sprint_cli.ingest_local:main"
+sprint-ingest-batch = "sprint_cli.ingest_batch_repos:main"
+sprint-org-pipeline = "sprint_cli.run_org_pipeline:main"
+sprint-prepare-training = "sprint_cli.prepare_training_data:main"
+sprint-analyze-data = "sprint_cli.analyze_data:main"
+sprint-process-data = "sprint_cli.process_data:main"
+sprint-agent = "sprint_cli.agent_cli:main"
+sprint-check-ollama = "sprint_cli.check_ollama:main"
+sprint-experiment = "sprint_eval.final_experiment:main"
 
 [project.optional-dependencies]
 eval = ["pandas>=2.1", "scikit-learn>=1.4", "xgboost>=2.0", "matplotlib>=3.8", "seaborn>=0.13", "jupyter>=1.0"]
@@ -40,7 +54,7 @@ testpaths = ["apps/tests"]
 pythonpath = ["apps/common", "apps/agents", "apps/frontend", "apps/cli", "apps/agent-evaluations"]
 norecursedirs = ["repos", "chroma_db", "data", "artifacts", ".venv", "node_modules"]
 markers = ["integration: needs a running Ollama server and/or network access"]
-addopts = "-ra -m 'not integration'"
+addopts = "-ra -m 'not integration' --import-mode=importlib"
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]

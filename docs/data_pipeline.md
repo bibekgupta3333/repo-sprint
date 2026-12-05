@@ -32,17 +32,17 @@ Creates JSON files in `data/` directory with documents formatted for Chroma:
 
 ## Modules
 
-**src/scrapper/github.py**
+**apps/common/sprint_common/ingest/github.py**
 - `GitHubScraper` - Fetch issues, PRs, commits from GitHub API
 - Handles pagination and errors gracefully
 - Returns structured data with date fields
 
-**src/data/preprocessor.py**
+**apps/common/sprint_common/data/preprocessor.py**
 - `SprintPreprocessor` - Group commits/issues/PRs into 2-week sprints
 - Creates synthetic sprint timeline (sprint_000, sprint_001, ...)
 - Calculates sprint metrics (total items, closed count, code changes)
 
-**src/data/formatter.py**
+**apps/common/sprint_common/data/formatter.py**
 - `ChromaFormatter` - Convert sprint data to vector-ready documents
 - Creates summary document per sprint
 - Individual documents for issues, PRs, commits with metadata
