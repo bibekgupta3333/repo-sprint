@@ -103,6 +103,8 @@ _SUBJECT_PREFIX_RE = re.compile(r"^([\w/]+):")
 _PR_ISSUE_REF_RE = re.compile(r"(?:Fixes|Updates|Closes|Resolves)\s+#(\d+)")
 _FIXES_RE = re.compile(r"Fixes\s+#(\d+)")
 _OPEN_REF_RE = re.compile(r"(?:Updates|Closes|Resolves)\s+#(\d+)")
+# GitHub-style PR references in a commit subject: merge commits and squash merges.
+_GITHUB_PR_SUBJECT_RE = re.compile(r"^Merge pull request #(\d+)|\(#(\d+)\)\s*$")
 _SHORTLOG_RE = re.compile(r"(\d+)\t(.+?)\s+<(.+?)>")
 
 
@@ -307,7 +309,53 @@ def _pr_from_commit(commit: dict, body: str, change_id: str) -> dict:
     return pr_data
 
 
-def _issue_stub(num: int, commit: dict, closed: bool) -> dict:
+def _github_base_url(owner: str | None, repo: str | None, remote_url: str = "") -> str:
+    """Browsable URL of ``owner/repo`` (falls back to the ``origin`` remote, else ``""``)."""
+    if owner and repo:
+        return f"https://github.com/{owner}/{repo}"
+    if remote_url:
+        return _normalise_remote_url(remote_url, "", "")
+    return ""
+
+
+def _github_pr_from_commit(commit: dict, number: int, repo_url: str) -> dict:
+    """PR-like record for a GitHub merge / squash-merge commit (``#N`` in the subject).
+
+    Only the merge itself is visible locally, so created/merged/closed all use
+    the commit date and the title is the merge body's first line when present.
+    """
+    subject = commit.get("message", "")
+    body = commit.get("body", "")
+    title = body.splitlines()[0].strip() if subject.startswith("Merge pull request") else ""
+    created = commit.get("created_at", "")
+    pr_data = {
+        "number": number,
+        "title": (title or subject)[:200],
+        "state": "merged",
+        "created_at": created,
+        "updated_at": created,
+        "merged_at": created,
+        "closed_at": created,
+        "author": commit.get("author", {"login": "", "url": ""}),
+        "url": f"{repo_url}/pull/{number}" if repo_url else "",
+        "labels": [],
+        "body": body,
+        "additions": 0,
+        "deletions": 0,
+        "commits": [{"sha": commit.get("sha", ""), "message": subject[:200]}],
+        "file_diffs": [],
+        "reviewers": [],
+        "related_issues": [int(n) for n in _PR_ISSUE_REF_RE.findall(body)],
+    }
+    diff = commit.get("diff")
+    if diff:
+        pr_data["additions"] = diff.get("total_additions", 0)
+        pr_data["deletions"] = diff.get("total_deletions", 0)
+        pr_data["file_diffs"] = diff.get("file_diffs", [])
+    return pr_data
+
+
+def _issue_stub(num: int, commit: dict, closed: bool, issues_base: str = "") -> dict:
     """Issue-like record for an issue referenced from a commit body."""
     created = commit.get("created_at", "")
     return {
@@ -318,7 +366,7 @@ def _issue_stub(num: int, commit: dict, closed: bool) -> dict:
         "updated_at": created,
         "closed_at": created if closed else None,
         "author": commit.get("author", {"login": "", "url": ""}),
-        "url": f"https://github.com/golang/go/issues/{num}",
+        "url": f"{issues_base}/{num}" if issues_base else "",
         "labels": [],
         "body": "",
         "related_prs": [],
@@ -558,28 +606,44 @@ class LocalGitScraper:
     #  PRs & Issues from commit trailers (fully offline)                  #
     # ------------------------------------------------------------------ #
 
-    def get_prs_from_commits(self, commits: list[dict]) -> list[dict]:
-        """Extract PR/CL-like objects from commit body trailers.
+    def get_prs_from_commits(
+        self, commits: list[dict], owner: str | None = None, repo: str | None = None
+    ) -> list[dict]:
+        """Extract PR/CL-like objects from commit metadata.
 
-        Parses structured metadata that exists in every merged commit:
+        Gerrit-style trailers (as in golang/go):
         - ``Change-Id`` → unique CL identifier (first commit seen wins)
         - ``Reviewed-on`` → code review URL (acts as PR link)
         - ``Reviewed-by`` → reviewers
         - ``Auto-Submit`` → auto-merge flag
         - ``Fixes/Updates #N`` → linked issues
 
+        GitHub-style subjects (``Merge pull request #N ...`` or ``... (#N)``)
+        become merged PRs linked to ``owner/repo`` (or the ``origin`` remote).
+
         Returns a list of dicts matching the PR schema expected by
         downstream components (Processor, Analyzer, etc.).
         """
         prs: list[dict] = []
         seen_change_ids: set[str] = set()
+        seen_pr_numbers: set[int] = set()
+        repo_url: str | None = None
         for commit in commits:
             body = commit.get("body", "")
-            if not body:
-                continue
-            change_id_match = _CHANGE_ID_RE.search(body)
+            change_id_match = _CHANGE_ID_RE.search(body) if body else None
             if not change_id_match:
-                continue  # Not a CL-style commit
+                gh_match = _GITHUB_PR_SUBJECT_RE.search(commit.get("message", ""))
+                if not gh_match:
+                    continue
+                number = int(gh_match.group(1) or gh_match.group(2))
+                if number in seen_pr_numbers:
+                    continue
+                seen_pr_numbers.add(number)
+                if repo_url is None:
+                    remote = "" if owner and repo else self._origin_url()
+                    repo_url = _github_base_url(owner, repo, remote)
+                prs.append(_github_pr_from_commit(commit, number, repo_url))
+                continue
             change_id = change_id_match.group(1)
             if change_id in seen_change_ids:
                 continue
@@ -587,14 +651,20 @@ class LocalGitScraper:
             prs.append(_pr_from_commit(commit, body, change_id))
         return prs
 
-    def get_issues_from_commits(self, commits: list[dict]) -> list[dict]:
+    def get_issues_from_commits(
+        self, commits: list[dict], owner: str | None = None, repo: str | None = None
+    ) -> list[dict]:
         """Extract issue references from commit bodies.
 
         Parses ``Fixes #N`` (closed) and ``Updates/Closes/Resolves #N`` (open)
         patterns to build issue-like objects.  Limited to what git provides —
         no title or body from GitHub, but we get the issue number, state, and
-        which commits reference it.
+        which commits reference it.  Issue URLs point at ``owner/repo`` on GitHub,
+        or at the ``origin`` remote when no owner/repo is given.
         """
+        remote = "" if owner and repo else self._origin_url()
+        repo_url = _github_base_url(owner, repo, remote)
+        issues_base = f"{repo_url}/issues" if repo_url else ""
         issue_map: dict[int, dict] = {}
         for commit in commits:
             body = commit.get("body", "")
@@ -604,7 +674,7 @@ class LocalGitScraper:
                 for m in pattern.finditer(body):
                     num = int(m.group(1))
                     if num not in issue_map:
-                        issue_map[num] = _issue_stub(num, commit, closed)
+                        issue_map[num] = _issue_stub(num, commit, closed, issues_base)
                     issue_map[num]["related_prs"].append(commit.get("sha", ""))
         return list(issue_map.values())
 
@@ -663,7 +733,7 @@ class LocalGitScraper:
                 c["diff"] = None
 
         prs, issues = self._trailer_prs_and_issues(
-            commits, skip_local_prs, skip_local_issues, verbose
+            commits, skip_local_prs, skip_local_issues, verbose, owner=owner, repo=repo
         )
         return {
             **repo_info,
@@ -683,6 +753,8 @@ class LocalGitScraper:
         skip_local_prs: bool,
         skip_local_issues: bool,
         verbose: bool,
+        owner: str | None = None,
+        repo: str | None = None,
     ) -> tuple[list[dict], list[dict]]:
         """PRs/issues from commit trailers, honouring the skip flags."""
         prs: list[dict] = []
@@ -695,9 +767,9 @@ class LocalGitScraper:
         if verbose:
             print("  Extracting PRs/CLs from commit trailers ...")
         if not skip_local_prs:
-            prs = self.get_prs_from_commits(commits)
+            prs = self.get_prs_from_commits(commits, owner=owner, repo=repo)
         if not skip_local_issues:
-            issues = self.get_issues_from_commits(commits)
+            issues = self.get_issues_from_commits(commits, owner=owner, repo=repo)
         if verbose:
             print(f"  Found {len(prs)} PRs/CLs, {len(issues)} issue refs")
         return prs, issues

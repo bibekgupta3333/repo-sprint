@@ -9,7 +9,9 @@ from __future__ import annotations
 import argparse
 import csv
 import os
+import shlex
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,10 +57,20 @@ class BatchRepoIngestor:
         repos_dir: str = REPOS_DIR,
         root: Path = PROJECT_ROOT,
         runner=subprocess.run,
+        *,
+        python_cmd: str = sys.executable,
+        offline: bool = False,
+        data_dir: str | None = None,
+        db_path: str | None = None,
     ) -> None:
         self.repos_dir = repos_dir
         self.root = root
         self._runner = runner
+        # One interpreter for both child steps (was a mix of ``python``/``python3``).
+        self.python_cmd = shlex.quote(python_cmd)
+        self.offline = offline
+        self.data_dir = data_dir
+        self.db_path = db_path
 
     def run_command(self, cmd: str, description: str) -> bool:
         """Run a shell command and report status."""
@@ -109,15 +121,23 @@ class BatchRepoIngestor:
 
         # Step 1: Ingest local repo with diffs, issues, and PRs
         ingest_cmd = (
-            f"python -m sprint_cli.ingest_local {repo_path} "
+            f"{self.python_cmd} -m sprint_cli.ingest_local {repo_path} "
             f"--owner {owner} --repo {repo} --diffs "
             f"--issues-limit 0 --prs-limit 0 --pr-diff-limit 0"
         )
+        if self.offline:
+            ingest_cmd += " --offline"
+        if self.data_dir:
+            ingest_cmd += f" --output {shlex.quote(self.data_dir)}"
         if not self.run_command(ingest_cmd, f"Ingesting {owner}/{repo} (commits + issues + PRs)"):
             return False
 
         # Step 2: Index in ChromaDB for RAG
-        chroma_cmd = f"python3 -m sprint_common.vectorstore --org {owner} --repo {repo}"
+        chroma_cmd = f"{self.python_cmd} -m sprint_common.vectorstore --org {owner} --repo {repo}"
+        if self.data_dir:
+            chroma_cmd += f" --data-dir {shlex.quote(self.data_dir)}"
+        if self.db_path:
+            chroma_cmd += f" --db-path {shlex.quote(self.db_path)}"
         return self.run_command(chroma_cmd, f"Indexing {owner}/{repo} in ChromaDB")
 
     def run(self, repos: list[RepoSpec], max_repos: int) -> None:
@@ -167,11 +187,31 @@ class IngestBatchReposCommand:
             default=MAX_REPOS,
             help=f"Maximum number of CSV rows to process (default: {MAX_REPOS})",
         )
+        parser.add_argument(
+            "--offline", action="store_true", help="Pass --offline to ingest_local (no GitHub API)"
+        )
+        parser.add_argument(
+            "--data-dir", default=None, help="Output/input data directory (default: <project>/data)"
+        )
+        parser.add_argument(
+            "--db-path", default=None, help="ChromaDB directory (default: <project>/chroma_db)"
+        )
+        parser.add_argument(
+            "--python",
+            default=sys.executable,
+            help="Python executable for child commands (default: current interpreter)",
+        )
         return parser
 
     def run(self, args: argparse.Namespace) -> int:
         repos = read_repo_specs(PROJECT_ROOT / args.csv, args.max_repos)
-        BatchRepoIngestor(repos_dir=args.repos_dir).run(repos, args.max_repos)
+        BatchRepoIngestor(
+            repos_dir=args.repos_dir,
+            python_cmd=args.python,
+            offline=args.offline,
+            data_dir=args.data_dir,
+            db_path=args.db_path,
+        ).run(repos, args.max_repos)
         return 0
 
 

@@ -12,8 +12,14 @@ from pathlib import Path
 
 from sprint_common.data.formatter import ChromaFormatter
 from sprint_common.data.preprocessor import SprintPreprocessor
+from sprint_common.paths import DATA_DIR
 
 BANNER = "=" * 60
+
+# Ingestion CLIs write ``<out>/raw``, ``<out>/processed`` and the sprint/document
+# JSON files under this directory unless ``--output`` says otherwise.  Absolute,
+# so the result does not depend on the current working directory.
+DEFAULT_OUTPUT_DIR = str(DATA_DIR)
 
 
 def parse_iso8601(value: str) -> datetime:

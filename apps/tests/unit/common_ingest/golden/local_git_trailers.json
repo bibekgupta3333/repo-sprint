@@ -85,7 +85,7 @@
         "login": "Alice Smith",
         "url": ""
       },
-      "url": "https://github.com/golang/go/issues/13",
+      "url": "",
       "labels": [],
       "body": "",
       "related_prs": [
@@ -104,7 +104,7 @@
         "login": "Alice Smith",
         "url": ""
       },
-      "url": "https://github.com/golang/go/issues/14",
+      "url": "",
       "labels": [],
       "body": "",
       "related_prs": [
@@ -122,7 +122,7 @@
         "login": "Bob Jones",
         "url": ""
       },
-      "url": "https://github.com/golang/go/issues/12",
+      "url": "",
       "labels": [],
       "body": "",
       "related_prs": [

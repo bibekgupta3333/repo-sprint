@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from sprint_common.ingest.core import Analyzer
+from sprint_common.paths import DATA_DIR
 
 USAGE = """
 Usage: python -m sprint_cli.analyze_data [options]
@@ -29,7 +30,7 @@ Example:
 class RepoDataAnalyzer:
     """Run :class:`Analyzer` over every raw ``*.json`` file in a directory."""
 
-    def __init__(self, data_dir: str = "data/raw", analyzer_cls=Analyzer) -> None:
+    def __init__(self, data_dir: str = str(DATA_DIR / "raw"), analyzer_cls=Analyzer) -> None:
         self.data_dir = data_dir
         self._analyzer_cls = analyzer_cls
 
@@ -46,7 +47,7 @@ class RepoDataAnalyzer:
                 print(f"Error analyzing {json_file}: {e}")
 
 
-def analyze_all_repos(data_dir: str = "data/raw") -> None:
+def analyze_all_repos(data_dir: str = str(DATA_DIR / "raw")) -> None:
     """Analyze all repositories in data directory."""
     RepoDataAnalyzer(data_dir).run()
 
@@ -63,7 +64,7 @@ class AnalyzeDataCommand:
     def build_parser() -> argparse.ArgumentParser:
         parser = argparse.ArgumentParser(add_help=False)
         parser.add_argument("--help", action="store_true", help="Show help message")
-        parser.add_argument("--dir", type=str, default="data/raw", help="Data directory")
+        parser.add_argument("--dir", type=str, default=str(DATA_DIR / "raw"), help="Data directory")
         return parser
 
     def run(self, args: argparse.Namespace) -> int:

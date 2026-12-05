@@ -4,6 +4,8 @@ usage: run_org_pipeline.py [-h] [--repos REPOS [REPOS ...]]
                            [--synthetic-count SYNTHETIC_COUNT]
                            [--synthetic-personas {auto,startup,large_oss,all}]
                            [--no-query-test] [--python PYTHON] [--dry-run]
+                           [--offline] [--data-dir DATA_DIR]
+                           [--db-path DB_PATH] [--repos-dir REPOS_DIR]
                            org_link [repos_positional ...]
 
 Clone/update 3 org repositories, ingest local sprint data, run synthetic step,
@@ -36,3 +38,12 @@ options:
   --python PYTHON       Python executable to use for child commands (default:
                         current interpreter).
   --dry-run             Print commands without executing them.
+  --offline             Pass --offline to ingest_local (no GitHub API;
+                        PRs/issues from commit trailers).
+  --data-dir DATA_DIR   Directory for ingest/synthetic outputs and Chroma
+                        input (default: <project>/data).
+  --db-path DB_PATH     ChromaDB persistence directory (default:
+                        <project>/chroma_db).
+  --repos-dir REPOS_DIR
+                        Where repositories are cloned, as <repos-
+                        dir>/<org>/<repo> (default: <project>/repos).

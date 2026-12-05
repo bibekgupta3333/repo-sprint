@@ -79,7 +79,7 @@ def test_auto_calibrate_personas_golden(real_data_dir, golden):
 
 def test_auto_personas_generation(real_data_dir, monkeypatch, golden, sha):
     real = sg.auto_calibrate_personas
-    monkeypatch.setattr(sg, "auto_calibrate_personas", lambda: real(str(real_data_dir)))
+    monkeypatch.setattr(sg, "auto_calibrate_personas", lambda *_: real(str(real_data_dir)))
     sprints = SyntheticSprintGenerator(personas="auto", seed=42).generate(count=40)
     golden("synthetic_generate_auto", {"sha": sha(sprints), "first": sprints[0]})
 

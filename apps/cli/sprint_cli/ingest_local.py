@@ -20,6 +20,7 @@ from pathlib import Path
 
 from sprint_cli._shared import (
     BANNER,
+    DEFAULT_OUTPUT_DIR,
     language_totals,
     print_banner,
     resolve_time_window,
@@ -185,7 +186,7 @@ class LocalRepoIngestor:
 
     def __init__(
         self,
-        output_dir: str = "data",
+        output_dir: str = DEFAULT_OUTPUT_DIR,
         fetch_diffs: bool = False,
         offline: bool = False,
         verbose: bool = True,
@@ -216,7 +217,7 @@ class LocalRepoIngestor:
     def run(self, repo_path: str, owner: str, repo: str) -> dict:
         """Run every step and return a dict of the files written."""
         result: dict = {}
-        Path(self.output_dir).mkdir(exist_ok=True)
+        Path(self.output_dir).mkdir(parents=True, exist_ok=True)
 
         scraper = self._scraper_factory(repo_path)
         repo_data = self._ingest(scraper, repo_path, owner, repo)
@@ -234,14 +235,16 @@ class LocalRepoIngestor:
                 verbose=self.verbose,
             )
 
-        raw_file = scraper.save(repo_data)
+        raw_file = scraper.save(repo_data, str(Path(self.output_dir) / "raw"))
         result["raw_file"] = raw_file
 
         self._step(f"STEP 2: Analyzing {owner}/{repo}", leading_newline=True)
         Analyzer(raw_file).analyze()
 
         self._step(f"STEP 3: Processing {owner}/{repo}")
-        processed_file = Processor.save(Processor(raw_file).process())
+        processed_file = Processor.save(
+            Processor(raw_file).process(), str(Path(self.output_dir) / "processed")
+        )
         result["processed_file"] = processed_file
 
         self._step("STEP 4: Creating sprint-based output")
@@ -306,7 +309,7 @@ def ingest_local(
     repo_path: str,
     owner: str,
     repo: str,
-    output_dir: str = "data",
+    output_dir: str = DEFAULT_OUTPUT_DIR,
     fetch_diffs: bool = False,
     offline: bool = False,
     verbose: bool = True,
@@ -365,7 +368,8 @@ Options:
   --skip-local-prs    Skip extraction of PRs/CLs from commit trailers
   --skip-local-issues Skip extraction of issue refs from commit trailers
   --quiet             Suppress progress output
-  --output DIR        Output directory (default: data)
+  --output DIR        Output directory (default: <project>/data); raw/ and
+                      processed/ subfolders are created inside it
   --issues-limit N    Max issues to fetch from API (default: 50, 0 = no limit)
   --prs-limit N       Max PRs to fetch from API (default: 50, 0 = no limit)
   --commits-limit N   Max commits to extract locally (default: all)
@@ -412,7 +416,7 @@ class IngestLocalCommand:
         parser.add_argument("--skip-local-prs", action="store_true")
         parser.add_argument("--skip-local-issues", action="store_true")
         parser.add_argument("--quiet", action="store_true")
-        parser.add_argument("--output", default="data")
+        parser.add_argument("--output", default=DEFAULT_OUTPUT_DIR)
         parser.add_argument("--issues-limit", type=int, default=50)
         parser.add_argument("--prs-limit", type=int, default=50)
         parser.add_argument("--commits-limit", type=int, default=None)

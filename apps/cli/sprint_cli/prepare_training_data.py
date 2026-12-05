@@ -41,14 +41,16 @@ def load_real_sprints(path: str) -> list[dict]:
     ``path`` can be:
       - ``"all"`` to auto-discover every
         ``*_sprints.json`` in ``data/``
+      - A directory, to auto-discover every ``*_sprints.json`` in it
       - A specific file path
     """
-    if path == "all":
-        files = sorted(glob.glob(os.path.join(str(DATA_DIR), "*_sprints.json")))
+    if path == "all" or os.path.isdir(path):
+        search_dir = str(DATA_DIR) if path == "all" else path
+        files = sorted(glob.glob(os.path.join(search_dir, "*_sprints.json")))
         # Exclude synthetic sprint files
         files = [f for f in files if "synthetic" not in os.path.basename(f)]
         if not files:
-            print("  No *_sprints.json found in data/")
+            print(f"  No *_sprints.json found in {search_dir}")
             return []
         print(
             f"  Found {len(files)} sprint file(s): " + ", ".join(os.path.basename(f) for f in files)
@@ -81,15 +83,17 @@ def load_or_generate_synthetic(
     count: int,
     personas: str,
     seed: int,
+    data_dir: str = "data",
 ) -> list[dict]:
-    """Load existing or generate fresh synthetic sprints."""
+    """Load existing or generate fresh synthetic sprints (``personas='auto'``
+    calibrates from the real ``*_sprints.json`` in ``data_dir``)."""
     if synthetic_path and os.path.exists(synthetic_path):
         print(f"  Loading existing synthetic from {synthetic_path}")
         with open(synthetic_path, encoding="utf-8") as f:
             sprints = json.load(f)
     else:
         print(f"  Generating {count} synthetic sprints (personas={personas}, seed={seed})")
-        gen = SyntheticSprintGenerator(personas=personas, seed=seed)
+        gen = SyntheticSprintGenerator(personas=personas, seed=seed, data_dir=data_dir)
         sprints = gen.generate(count=count)
 
     examples = []
@@ -344,6 +348,7 @@ class TrainingDataPreparer:
             args.synthetic_count,
             args.personas,
             args.seed,
+            data_dir=args.real if os.path.isdir(args.real) else "data",
         )
         print(
             f"  Synthetic: {len(synthetic)} sprints "
@@ -370,11 +375,14 @@ class PrepareTrainingDataCommand:
         parser.add_argument(
             "--real",
             default="all",
-            help=("Path to real sprints JSON, or 'all' to auto-discover *_sprints.json in data/"),
+            help=(
+                "Path to real sprints JSON, a directory to scan for *_sprints.json, "
+                "or 'all' to auto-discover *_sprints.json in data/"
+            ),
         )
         parser.add_argument(
             "--synthetic-path",
-            default="data/synthetic_sprints.json",
+            default=str(DATA_DIR / "synthetic_sprints.json"),
             help="Path to existing synthetic sprints (or generate if absent)",
         )
         parser.add_argument(
@@ -403,7 +411,7 @@ class PrepareTrainingDataCommand:
         )
         parser.add_argument(
             "--output",
-            default="data/training",
+            default=str(DATA_DIR / "training"),
             help="Output directory",
         )
         parser.add_argument(

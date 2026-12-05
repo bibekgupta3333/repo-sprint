@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from sprint_common.ingest.core import Processor
+from sprint_common.paths import DATA_DIR
 
 USAGE = """
 Usage: python -m sprint_cli.process_data [options]
@@ -36,8 +37,8 @@ class RepoDataProcessor:
 
     def __init__(
         self,
-        data_dir: str = "data/raw",
-        output_dir: str = "data/processed",
+        data_dir: str = str(DATA_DIR / "raw"),
+        output_dir: str = str(DATA_DIR / "processed"),
         processor_cls=Processor,
     ) -> None:
         self.data_dir = data_dir
@@ -65,7 +66,9 @@ class RepoDataProcessor:
         print()
 
 
-def process_all_repos(data_dir: str = "data/raw", output_dir: str = "data/processed") -> None:
+def process_all_repos(
+    data_dir: str = str(DATA_DIR / "raw"), output_dir: str = str(DATA_DIR / "processed")
+) -> None:
     """Process all repositories and extract features."""
     RepoDataProcessor(data_dir, output_dir).run()
 
@@ -82,8 +85,12 @@ class ProcessDataCommand:
     def build_parser() -> argparse.ArgumentParser:
         parser = argparse.ArgumentParser(add_help=False)
         parser.add_argument("--help", action="store_true", help="Show help message")
-        parser.add_argument("--input", type=str, default="data/raw", help="Input directory")
-        parser.add_argument("--output", type=str, default="data/processed", help="Output directory")
+        parser.add_argument(
+            "--input", type=str, default=str(DATA_DIR / "raw"), help="Input directory"
+        )
+        parser.add_argument(
+            "--output", type=str, default=str(DATA_DIR / "processed"), help="Output directory"
+        )
         return parser
 
     def run(self, args: argparse.Namespace) -> int:

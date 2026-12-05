@@ -283,20 +283,67 @@ def test_cli_ingest_specific_repo(tmp_path, monkeypatch, repo_data, capsys):
     monkeypatch.setattr(vs, "DATA_DIR", tmp_path)
     col = FakeCollection(query_result={"ids": [[]]})
     args = vs._build_parser().parse_args(["--org", "acme", "--repo", "widgets", "--query-test"])
-    assert vs._run_ingest(args, db_factory=lambda: _db(col)) == 0
+    assert vs._run_ingest(args, db_factory=lambda _path=None: _db(col)) == 0
     out = capsys.readouterr().out
     assert "Documents added: 13" in out
     assert "Similar sprints found: 0" in out
     missing = vs._build_parser().parse_args(["--org", "nope", "--repo", "x"])
-    assert vs._run_ingest(missing, db_factory=lambda: _db(FakeCollection())) == 1
+    assert vs._run_ingest(missing, db_factory=lambda _path=None: _db(FakeCollection())) == 1
 
 
 def test_cli_purge_requires_confirmation(monkeypatch, capsys):
     col = FakeCollection(get_results=[{"ids": ["a", "b"]}])
     monkeypatch.setattr("builtins.input", lambda _prompt: "no")
-    assert vs._run_purge(db_factory=lambda: _db(col)) == 0
+    assert vs._run_purge(db_factory=lambda _path=None: _db(col)) == 0
     assert col.deleted == []
     monkeypatch.setattr("builtins.input", lambda _prompt: "PURGE")
-    assert vs._run_purge(db_factory=lambda: _db(col)) == 0
+    assert vs._run_purge(db_factory=lambda _path=None: _db(col)) == 0
     assert col.deleted == ["a", "b"]
     assert "Documents deleted: 2" in capsys.readouterr().out
+
+
+def test_cli_data_dir_and_db_path_options(tmp_path, repo_data, capsys):
+    """``--data-dir``/``--db-path`` route reads and the store away from the project dirs."""
+    sprints = SprintPreprocessor(repo_data).create_sprints()
+    (tmp_path / "acme_widgets_sprints.json").write_text(json.dumps(sprints))
+    col = FakeCollection(query_result={"ids": [[]]})
+    seen_paths: list = []
+
+    def factory(path=None):
+        seen_paths.append(path)
+        return _db(col)
+
+    argv = ["--data-dir", str(tmp_path), "--db-path", str(tmp_path / "db")]
+    assert vs._run_ingest(vs._build_parser().parse_args(argv), db_factory=factory) == 0
+    assert seen_paths == [str(tmp_path / "db")]
+    assert "Total documents: 13" in capsys.readouterr().out
+    defaults = vs._build_parser().parse_args([])
+    assert (defaults.data_dir, defaults.db_path, defaults.query, defaults.k) == (
+        None,
+        None,
+        None,
+        5,
+    )
+
+
+def test_cli_query_prints_ranked_hits(capsys):
+    col = FakeCollection(
+        query_result={
+            "ids": [["d1"]],
+            "distances": [[0.25]],
+            "metadatas": [[{"type": "commit", "repo_full": "acme/widgets", "sprint_id": "s1"}]],
+            "documents": [["Commit abc: fix flaky test\nmore"]],
+        }
+    )
+    args = vs._build_parser().parse_args(["--query", "flaky", "--org", "acme", "--repo", "widgets"])
+    assert vs._run_query(args, db_factory=lambda _path=None: _db(col)) == 0
+    out = capsys.readouterr().out
+    assert "1. [commit] acme/widgets s1  similarity=0.750" in out
+    assert "Commit abc: fix flaky test" in out
+    assert col.calls[-1] == (
+        "query",
+        {"query_texts": ["flaky"], "n_results": 5, "where": {"repo_full": "acme/widgets"}},
+    )
+    empty = FakeCollection(query_result={"ids": [[]]})
+    assert vs._run_query(args, db_factory=lambda _path=None: _db(empty)) == 1
+    assert _db(FakeCollection(fail=True)).search("x") == []

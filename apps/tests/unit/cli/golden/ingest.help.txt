@@ -16,7 +16,7 @@ Options:
     --since ISO8601  Include commits on/after this timestamp
     --until ISO8601  Include commits on/before this timestamp
     --days N         Include commits from last N days (exclusive with --since/--until)
-  --output DIR    Output directory for results (default: data)
+  --output DIR    Output directory for results (default: <project>/data)
 
 Outputs:
   sprints.json    Sprint data with code metrics and commits (includes PR commits)

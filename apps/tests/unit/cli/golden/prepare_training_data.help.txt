@@ -10,7 +10,8 @@ Prepare augmented training dataset
 
 options:
   -h, --help            show this help message and exit
-  --real REAL           Path to real sprints JSON, or 'all' to auto-discover
+  --real REAL           Path to real sprints JSON, a directory to scan for
+                        *_sprints.json, or 'all' to auto-discover
                         *_sprints.json in data/
   --synthetic-path SYNTHETIC_PATH
                         Path to existing synthetic sprints (or generate if

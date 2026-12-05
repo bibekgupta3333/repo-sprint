@@ -49,3 +49,21 @@ def test_formatter_golden(repo_data, golden):
     assert first[0]["id"] == "sprint_000_summary"
     assert [d["metadata"]["type"] for d in first].count("commit") == 2
     golden("formatter_documents", out)
+
+
+def test_sprint_dates_are_window_bounds_even_for_newest_first_items():
+    """Git yields commits newest-first; start/end must still be the 14-day window,
+    not ``first item + 13 days`` (which pushed end_date past the data)."""
+    commits = [
+        {"sha": "c3", "created_at": "2024-01-20T09:00:00Z", "author": {"login": "a"}},
+        {"sha": "c2", "created_at": "2024-01-10T09:00:00Z", "author": {"login": "a"}},
+        {"sha": "c1", "created_at": "2024-01-01T09:00:00Z", "author": {"login": "b"}},
+    ]
+    sprints = SprintPreprocessor(
+        {"owner": "o", "name": "r", "issues": [], "prs": [], "commits": commits}
+    ).create_sprints()
+    assert [(s["sprint_id"], s["start_date"], s["end_date"]) for s in sprints] == [
+        ("sprint_000", "2024-01-01T00:00:00+00:00", "2024-01-14T23:59:59+00:00"),
+        ("sprint_001", "2024-01-15T00:00:00+00:00", "2024-01-28T23:59:59+00:00"),
+    ]
+    assert [len(s["commits"]) for s in sprints] == [2, 1]

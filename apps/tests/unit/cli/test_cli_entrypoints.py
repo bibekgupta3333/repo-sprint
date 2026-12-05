@@ -22,6 +22,7 @@ from sprint_cli import (
     process_data,
     run_org_pipeline,
 )
+from sprint_common.paths import DATA_DIR
 
 ALL_MODULES = [
     agent_cli,
@@ -62,30 +63,30 @@ def test_help_exits_zero(module, capsys) -> None:
         (
             ingest.IngestCommand,
             ["o", "r"],
-            {"output": "data", "pr_diff_limit": 1000, "diffs": False, "days": None},
+            {"output": str(DATA_DIR), "pr_diff_limit": 1000, "diffs": False, "days": None},
         ),
         (
             ingest_local.IngestLocalCommand,
             ["p", "--owner", "o", "--repo", "r"],
-            {"output": "data", "issues_limit": 50, "prs_limit": 50, "pr_diff_limit": 20},
+            {"output": str(DATA_DIR), "issues_limit": 50, "prs_limit": 50, "pr_diff_limit": 20},
         ),
-        (analyze_data.AnalyzeDataCommand, [], {"dir": "data/raw", "help": False}),
+        (analyze_data.AnalyzeDataCommand, [], {"dir": str(DATA_DIR / "raw"), "help": False}),
         (
             process_data.ProcessDataCommand,
             [],
-            {"input": "data/raw", "output": "data/processed"},
+            {"input": str(DATA_DIR / "raw"), "output": str(DATA_DIR / "processed")},
         ),
         (
             prepare_training_data.PrepareTrainingDataCommand,
             [],
             {
                 "real": "all",
-                "synthetic_path": "data/synthetic_sprints.json",
+                "synthetic_path": str(DATA_DIR / "synthetic_sprints.json"),
                 "synthetic_count": 5000,
                 "personas": "auto",
                 "config": "all",
                 "syn_ratio": 0.70,
-                "output": "data/training",
+                "output": str(DATA_DIR / "training"),
                 "seed": 42,
             },
         ),
@@ -315,13 +316,13 @@ def test_batch_ingestor_with_fake_runner(tmp_path: Path, capsys) -> None:
         if cmd.startswith("git clone"):
             raise subprocess.CalledProcessError(128, cmd)
 
-    ingestor = ingest_batch_repos.BatchRepoIngestor(root=tmp_path, runner=fake_run)
+    ingestor = ingest_batch_repos.BatchRepoIngestor(root=tmp_path, runner=fake_run, python_cmd="PY")
     ingestor.run(specs, max_repos=2)
     assert commands == [
         "cd repos/a/x && git pull origin main 2>/dev/null || git pull origin master",
-        "python -m sprint_cli.ingest_local repos/a/x --owner a --repo x --diffs "
+        "PY -m sprint_cli.ingest_local repos/a/x --owner a --repo x --diffs "
         "--issues-limit 0 --prs-limit 0 --pr-diff-limit 0",
-        "python3 -m sprint_common.vectorstore --org a --repo x",
+        "PY -m sprint_common.vectorstore --org a --repo x",
         "git clone https://github.com/b/y.git repos/b/y",
     ]
     out = capsys.readouterr().out
@@ -391,3 +392,57 @@ def test_resolve_repos_tops_up_from_org() -> None:
     ]
     with pytest.raises(ValueError, match="Received 2 repos but --repo-count is 1"):
         run_org_pipeline.resolve_repos("o", ["a", "b"], 1, False, fetch=fake_fetch)
+
+
+def test_org_pipeline_dry_run_routes_outputs_and_writes_nothing(tmp_path: Path, capsys) -> None:
+    """``--offline --data-dir --db-path --repos-dir`` reach every child command, and a
+    dry run does not even create the clone directory."""
+    args = run_org_pipeline.build_parser().parse_args(
+        ["acme", "a", "--synthetic-step", "generate", "--synthetic-count", "7"]
+    )
+    data, db, repos = str(tmp_path / "d"), str(tmp_path / "db"), str(tmp_path / "r")
+    pipeline = run_org_pipeline.OrgPipeline(
+        tmp_path / "root",
+        "PY",
+        dry_run=True,
+        runner=lambda *a, **k: pytest.fail("dry run must not execute"),
+        offline=True,
+        data_dir=data,
+        db_path=db,
+        repos_dir=repos,
+    )
+    pipeline.run("acme", ["a"], args)
+    out = capsys.readouterr().out
+    assert f"$ git clone https://github.com/acme/a.git {repos}/acme/a" in out
+    assert (
+        f"$ PY -m sprint_cli.ingest_local {repos}/acme/a --owner acme --repo a --diffs "
+        f"--issues-limit 0 --prs-limit 0 --pr-diff-limit 0 --offline --output {data}"
+    ) in out
+    assert (
+        f"$ PY -m sprint_common.data.synthetic_generator --count 7 --personas auto "
+        f"--data-dir {data} --output {data}/synthetic_sprints.json"
+    ) in out
+    assert (
+        f"$ PY -m sprint_common.vectorstore --org acme --repo a --query-test "
+        f"--data-dir {data} --db-path {db}"
+    ) in out
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_batch_ingest_routes_offline_data_dir_and_db_path(tmp_path: Path) -> None:
+    (tmp_path / "repos" / "a" / "x").mkdir(parents=True)
+    commands: list[str] = []
+    ingestor = ingest_batch_repos.BatchRepoIngestor(
+        root=tmp_path,
+        runner=lambda cmd, **kw: commands.append(cmd),
+        python_cmd="PY",
+        offline=True,
+        data_dir="/s/data",
+        db_path="/s/db",
+    )
+    assert ingestor.ingest_repo("a", "x")
+    assert commands == [
+        "PY -m sprint_cli.ingest_local repos/a/x --owner a --repo x --diffs "
+        "--issues-limit 0 --prs-limit 0 --pr-diff-limit 0 --offline --output /s/data",
+        "PY -m sprint_common.vectorstore --org a --repo x --data-dir /s/data --db-path /s/db",
+    ]

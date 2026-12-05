@@ -667,11 +667,13 @@ class SyntheticSprintGenerator:
         self,
         personas: str | list[SprintPersona] = "all",
         seed: int = 42,
+        data_dir: str = "data",
     ):
         random.seed(seed)
         self.rates_profile: dict = {}  # calibrated rates
         if personas == "auto":
-            self.personas, self.rates_profile = auto_calibrate_personas()
+            # ``data_dir``: where the real ``*_sprints.json`` live (project-relative or absolute)
+            self.personas, self.rates_profile = auto_calibrate_personas(data_dir)
         elif isinstance(personas, str):
             self.personas = PERSONA_SETS.get(personas, PERSONA_SETS["all"])
         else:
@@ -949,18 +951,21 @@ class SyntheticSprintGenerator:
     @staticmethod
     def calibrate_from_real(
         sprints_path: str,
+        data_dir: str | None = None,
     ) -> dict:
         """Read real sprint data and return stats.
 
         ``sprints_path`` can be:
           - A path to a single ``*_sprints.json``
           - ``"all"`` to auto-discover every
-            ``*_sprints.json`` in ``data/``
+            real (non-synthetic) ``*_sprints.json`` in ``data_dir``
+            (default ``data/``)
         """
         if sprints_path == "all":
-            files = sorted(glob.glob(os.path.join(DATA_DIR, "*_sprints.json")))
+            search_dir = str(data_dir or DATA_DIR)
+            files = _real_sprint_files(search_dir)
             if not files:
-                logger.info(f"No *_sprints.json found in {DATA_DIR}")
+                logger.info(f"No *_sprints.json found in {search_dir}")
                 return {"total_sprints": 0}
         else:
             files = [sprints_path]
@@ -1015,6 +1020,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Output path (default: data/synthetic_sprints.json)",
     )
     parser.add_argument(
+        "--data-dir",
+        default="data",
+        help=(
+            "Directory with real *_sprints.json used by --personas auto and "
+            "--calibrate all (absolute, or relative to the project root; default: data)"
+        ),
+    )
+    parser.add_argument(
         "--calibrate",
         default=None,
         help=("Path to real sprints JSON, or 'all' to auto-discover every *_sprints.json in data/"),
@@ -1048,8 +1061,8 @@ def _print_stats_table(label: str, st: dict) -> None:
         )
 
 
-def _run_calibration(sprints_path: str) -> None:
-    stats = SyntheticSprintGenerator.calibrate_from_real(sprints_path)
+def _run_calibration(sprints_path: str, data_dir: str | None = None) -> None:
+    stats = SyntheticSprintGenerator.calibrate_from_real(sprints_path, data_dir)
     if stats.get("total_sprints", 0) == 0:
         return
 
@@ -1079,26 +1092,27 @@ def _print_generation_summary(sprints: list[dict], personas: str, output_path: s
 
 
 def _run_generation(args: argparse.Namespace) -> None:
-    gen = SyntheticSprintGenerator(personas=args.personas, seed=args.seed)
+    gen = SyntheticSprintGenerator(personas=args.personas, seed=args.seed, data_dir=args.data_dir)
     sprints = gen.generate(count=args.count)
 
     output_path = args.output or str(DATA_DIR / "synthetic_sprints.json")
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(sprints, f, indent=2)
 
     _print_generation_summary(sprints, args.personas, output_path)
 
 
-def main() -> None:
-    args = _build_parser().parse_args()
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
     # Library progress messages (calibration) go to stdout like the CLI output.
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     if args.calibrate:
-        _run_calibration(args.calibrate)
-        return
+        _run_calibration(args.calibrate, str(PROJECT_ROOT / args.data_dir))
+        return 0
     _run_generation(args)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
